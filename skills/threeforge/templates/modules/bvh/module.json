@@ -1,0 +1,11 @@
+{
+  "id": "bvh",
+  "dependencies": ["three-mesh-bvh"],
+  "devDependencies": [],
+  "systems": [
+    { "file": "./picking", "export": "PickingSystem", "order": 40 }
+  ],
+  "agents": [
+    "Spatial queries: `three-mesh-bvh`. Call `installBVH()` (src/core/bvh.ts) once, `geometry.computeBoundsTree()` on static query geometry, and set `raycaster.firstHitOnly = true` when only the nearest hit matters. Raycast an explicit list of pickables, never `scene.children` recursively. A BVH answers queries; it does not simulate: dynamics are the `physics` decision."
+  ]
+}

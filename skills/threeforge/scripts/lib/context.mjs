@@ -1,0 +1,96 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { decisionById, optionById, text } from '../../catalog/engine.mjs';
+import { evaluate } from './blueprint.mjs';
+import { findProjectRoot, loadCatalog, pluginVersion } from './paths.mjs';
+import { readUserProfile } from './profile.mjs';
+import { readState } from './state.mjs';
+
+export function labInfo(root) {
+  try {
+    return JSON.parse(readFileSync(join(root, '.threeforge', 'lab.json'), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+/** Machine-readable state of the session: what exists, what is missing, what to do next. */
+export function signals(start = process.cwd()) {
+  const root = findProjectRoot(start);
+  const user = readUserProfile();
+  const result = {
+    plugin: pluginVersion(),
+    user,
+    project: null,
+    directives: []
+  };
+
+  if (user.level === null) result.directives.push('LEVEL_UNSET');
+
+  if (root === null) {
+    result.directives.push('NO_BLUEPRINT');
+
+    return result;
+  }
+
+  const evaluation = evaluate(root);
+  const state = readState(root);
+  const pkg = existsSync(join(root, 'package.json'));
+  const undecided = evaluation.results.filter((r) => r.chosen === null).map((r) => r.id);
+  const disagreements = evaluation.results.filter((r) => !r.agrees).map((r) => r.id);
+
+  result.project = {
+    root,
+    name: evaluation.blueprint.name,
+    picks: evaluation.picks,
+    undecided,
+    disagreements,
+    conflicts: evaluation.conflicts.map((c) => c.en),
+    scaffolded: evaluation.blueprint.scaffold !== null,
+    hasPackageJson: pkg,
+    dirty: state.dirty,
+    lab: labInfo(root),
+    automation: evaluation.blueprint.automation
+  };
+
+  if (undecided.length > 0) result.directives.push('UNDECIDED');
+  if (evaluation.conflicts.length > 0) result.directives.push('CONFLICT');
+  if (evaluation.blueprint.scaffold === null) result.directives.push(pkg ? 'EXISTING_CODE_UNSCAFFOLDED' : 'NOT_SCAFFOLDED');
+  if (state.dirty.length > 0) result.directives.push('REVIEW_PENDING');
+
+  return result;
+}
+
+/** Short human-readable context for the session start and the skill setup step. */
+export function contextText(start = process.cwd(), { compact = false } = {}) {
+  const s = signals(start);
+  const catalog = loadCatalog();
+  const lines = [`threeforge ${s.plugin} · level: ${s.user.level ?? 'unset'}${s.user.lang === null ? '' : ` · lang: ${s.user.lang}`}`];
+
+  if (s.project === null) {
+    lines.push('No threeforge.json in this directory tree: a new project starts with /threeforge new.');
+    lines.push(`Directives: ${s.directives.join(' ')}`);
+
+    return lines.join('\n');
+  }
+
+  const p = s.project;
+
+  lines.push(`Project "${p.name}" at ${p.root}`);
+
+  for (const [id, pick] of Object.entries(p.picks)) {
+    const decision = decisionById(catalog, id);
+    const option = optionById(decision, pick);
+    const status = p.undecided.includes(id) ? 'recommended, not confirmed' : 'decided';
+    const disagree = p.disagreements.includes(id) ? ' (differs from the recommendation)' : '';
+
+    lines.push(`- ${id}: ${text(option.label)} [${status}]${disagree}`);
+  }
+
+  if (p.conflicts.length > 0) lines.push(`Conflicts: ${p.conflicts.join(' ')}`);
+  if (p.dirty.length > 0) lines.push(`Waiting for review: ${p.dirty.length} file(s).`);
+  if (p.lab !== null && !compact) lines.push(`Lab: ${p.lab.url}`);
+  lines.push(`Directives: ${s.directives.length === 0 ? 'none' : s.directives.join(' ')}`);
+
+  return lines.join('\n');
+}

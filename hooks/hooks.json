@@ -1,0 +1,41 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -f \"${CLAUDE_PLUGIN_ROOT}/skills/threeforge/scripts/threeforge\" ] || sh \"${CLAUDE_PLUGIN_ROOT}/skills/threeforge/scripts/threeforge\" hook",
+            "timeout": 5,
+            "statusMessage": "Loading threeforge project context"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -f \"${CLAUDE_PLUGIN_ROOT}/skills/threeforge/scripts/threeforge\" ] || sh \"${CLAUDE_PLUGIN_ROOT}/skills/threeforge/scripts/threeforge\" hook",
+            "timeout": 10,
+            "statusMessage": "Checking three.js floor"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -f \"${CLAUDE_PLUGIN_ROOT}/skills/threeforge/scripts/threeforge\" ] || sh \"${CLAUDE_PLUGIN_ROOT}/skills/threeforge/scripts/threeforge\" hook",
+            "timeout": 10,
+            "statusMessage": "Checking pending threeforge review"
+          }
+        ]
+      }
+    ]
+  }
+}

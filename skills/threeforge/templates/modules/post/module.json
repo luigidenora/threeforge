@@ -1,0 +1,11 @@
+{
+  "id": "post",
+  "dependencies": [],
+  "devDependencies": [],
+  "systems": [
+    { "file": "./post", "export": "PostSystem", "order": 90 }
+  ],
+  "agents": [
+    "Post-processing: `PostSystem` takes over rendering by returning true from `render()`. On WebGPURenderer it is a `RenderPipeline` with TSL nodes (`PostProcessing` was renamed `RenderPipeline` in r183); on WebGLRenderer an `EffectComposer`. Full-screen passes cost fill rate: check the mobile budget."
+  ]
+}

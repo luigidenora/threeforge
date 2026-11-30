@@ -1,0 +1,13 @@
+{
+  "id": "instanced",
+  "dependencies": ["@three.ez/instanced-mesh"],
+  "devDependencies": [],
+  "systems": [
+    { "file": "./instanced-field", "export": "InstancedFieldSystem", "order": 20 }
+  ],
+  "agents": [
+    "Repeated objects: `InstancedMesh2` from `@three.ez/instanced-mesh` (see its `llms.txt`). Await `ensureInstancedRenderer(app.renderer)` (src/core/instancing.ts) before constructing any InstancedMesh2. Instance IDs are stable: removing one never renumbers the others.",
+    "Culling strategy comes from `config.instancing.culling` (decision `culling`). With `bvh`, build the tree after the matrices are set (`computeBVH`); many moving instances make the BVH cost more than linear culling: measure in the lab before switching.",
+    "Per-instance writes go through `setMatrixAt`/`setColorAt` with preallocated math objects. Without `createEntityArray`, the entity passed to `addInstances`/`updateInstances` callbacks is a reused temporary: never store it."
+  ]
+}

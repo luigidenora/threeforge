@@ -1,0 +1,1155 @@
+{
+  "version": 1,
+  "stack": {
+    "three": "0.186.1",
+    "@types/three": "0.186.0",
+    "@three.ez/instanced-mesh": "1.0.0-beta.1",
+    "@three.ez/stats": "1.0.0-beta.1",
+    "@three.ez/simplify-geometry": "1.0.0",
+    "three-mesh-bvh": "0.10.0",
+    "@dimforge/rapier3d-compat": "0.21.0",
+    "vite": "8.3.7",
+    "typescript": "6.0.3",
+    "vitest": "5.0.5",
+    "@vitest/browser-playwright": "5.0.5",
+    "@vitest/coverage-v8": "5.0.5",
+    "playwright": "1.65.1",
+    "eslint": "10.14.0",
+    "@eslint/js": "10.0.1",
+    "typescript-eslint": "8.72.1",
+    "@stylistic/eslint-plugin": "5.10.0",
+    "@types/node": "26.6.6"
+  },
+  "stackNotes": {
+    "en": "three is pinned to 0.186.x because @three.ez/instanced-mesh 1.0.0-beta.1 peers three >=0.186.0 <0.187.0. Every version is exact: beta tags move.",
+    "it": "three è fissato alla 0.186.x perché @three.ez/instanced-mesh 1.0.0-beta.1 richiede three >=0.186.0 <0.187.0. Tutte le versioni sono esatte: i tag beta si spostano."
+  },
+  "profile": {
+    "kind": {
+      "type": "enum",
+      "values": [
+        "game",
+        "configurator",
+        "visualization",
+        "experience",
+        "tool"
+      ],
+      "default": "experience",
+      "label": {
+        "en": "What are you building",
+        "it": "Cosa stai costruendo"
+      }
+    },
+    "targets": {
+      "type": "enum",
+      "values": [
+        "desktop",
+        "mobile",
+        "both"
+      ],
+      "default": "both",
+      "label": {
+        "en": "Target devices",
+        "it": "Dispositivi di destinazione"
+      }
+    },
+    "copies": {
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "max": 1000000,
+      "label": {
+        "en": "Repeated objects on screen (total copies)",
+        "it": "Oggetti ripetuti in scena (copie totali)"
+      }
+    },
+    "uniqueGeometries": {
+      "type": "number",
+      "default": 1,
+      "min": 0,
+      "max": 10000,
+      "label": {
+        "en": "Distinct geometries among the repeated objects",
+        "it": "Geometrie diverse tra gli oggetti ripetuti"
+      }
+    },
+    "dynamicShare": {
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "label": {
+        "en": "Share of repeated objects that move every frame (0..1)",
+        "it": "Quota di oggetti ripetuti che si muovono ogni frame (0..1)"
+      }
+    },
+    "worldScale": {
+      "type": "enum",
+      "values": [
+        "compact",
+        "wide"
+      ],
+      "default": "compact",
+      "label": {
+        "en": "Is most of the world off screen at any time",
+        "it": "La maggior parte del mondo è fuori schermo"
+      }
+    },
+    "trianglesPerObject": {
+      "type": "number",
+      "default": 500,
+      "min": 1,
+      "max": 10000000,
+      "label": {
+        "en": "Triangles per repeated object",
+        "it": "Triangoli per oggetto ripetuto"
+      }
+    },
+    "heroObjects": {
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "max": 10000,
+      "label": {
+        "en": "Unique detailed objects seen near and far (hero meshes)",
+        "it": "Oggetti unici dettagliati visti da vicino e da lontano (hero mesh)"
+      }
+    },
+    "needs": {
+      "type": "set",
+      "values": [
+        "picking",
+        "ground",
+        "character",
+        "collisionResponse",
+        "stacking",
+        "joints",
+        "vehicles",
+        "determinism"
+      ],
+      "default": [],
+      "label": {
+        "en": "Interaction needs",
+        "it": "Esigenze di interazione"
+      }
+    },
+    "queryMeshTriangles": {
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "max": 100000000,
+      "label": {
+        "en": "Triangles of the meshes you raycast against",
+        "it": "Triangoli delle mesh su cui fai raycast"
+      }
+    },
+    "assets": {
+      "type": "enum",
+      "values": [
+        "procedural",
+        "gltf"
+      ],
+      "default": "procedural",
+      "label": {
+        "en": "Where geometry comes from",
+        "it": "Da dove arriva la geometria"
+      }
+    },
+    "legacyShaders": {
+      "type": "boolean",
+      "default": false,
+      "label": {
+        "en": "Existing GLSL ShaderMaterial / onBeforeCompile / EffectComposer code to keep",
+        "it": "Codice GLSL esistente (ShaderMaterial / onBeforeCompile / EffectComposer) da mantenere"
+      }
+    },
+    "xr": {
+      "type": "boolean",
+      "default": false,
+      "label": {
+        "en": "WebXR (VR/AR) is a requirement",
+        "it": "WebXR (VR/AR) è un requisito"
+      }
+    },
+    "look": {
+      "type": "enum",
+      "values": [
+        "plain",
+        "bloom"
+      ],
+      "default": "plain",
+      "label": {
+        "en": "Post-processing look",
+        "it": "Look di post-processing"
+      }
+    }
+  },
+  "decisions": [
+    {
+      "id": "renderer",
+      "title": {
+        "en": "Renderer",
+        "it": "Renderer"
+      },
+      "question": {
+        "en": "Which renderer drives the app?",
+        "it": "Quale renderer guida l'app?"
+      },
+      "lab": "renderer",
+      "default": "webgpu",
+      "options": [
+        {
+          "id": "webgpu",
+          "label": {
+            "en": "WebGPURenderer (WebGPU, automatic WebGL2 fallback)",
+            "it": "WebGPURenderer (WebGPU, fallback automatico WebGL2)"
+          },
+          "summary": {
+            "en": "One renderer, two backends: native WebGPU where available, WebGL2 elsewhere. Materials are node materials and shaders are written in TSL, which compiles to WGSL or GLSL. Compute shaders and timestamp queries come with it.",
+            "it": "Un solo renderer, due backend: WebGPU nativo dove c'è, WebGL2 altrove. I materiali sono node material e gli shader si scrivono in TSL, che compila in WGSL o GLSL. Include compute shader e timestamp query."
+          },
+          "tradeoffs": {
+            "en": "GLSL ShaderMaterial, onBeforeCompile and EffectComposer do not work: they must be ported to TSL and RenderPipeline. The WebGL2 fallback never certifies WebGPU: test both.",
+            "it": "ShaderMaterial GLSL, onBeforeCompile ed EffectComposer non funzionano: vanno portati in TSL e RenderPipeline. Il fallback WebGL2 non certifica WebGPU: testa entrambi."
+          },
+          "modules": [
+            "renderer-webgpu"
+          ],
+          "checks": [
+            "glsl-under-webgpu",
+            "effectcomposer-under-webgpu",
+            "raf-with-webgpu",
+            "deprecated-postprocessing"
+          ]
+        },
+        {
+          "id": "webgl",
+          "label": {
+            "en": "WebGLRenderer (classic)",
+            "it": "WebGLRenderer (classico)"
+          },
+          "summary": {
+            "en": "The mature path: GLSL ShaderMaterial, onBeforeCompile, EffectComposer and the widest WebXR support keep working unchanged.",
+            "it": "La strada matura: ShaderMaterial GLSL, onBeforeCompile, EffectComposer e il supporto WebXR più ampio continuano a funzionare così come sono."
+          },
+          "tradeoffs": {
+            "en": "No compute shaders, no TSL-only features, and new three.js rendering work lands on WebGPURenderer first.",
+            "it": "Niente compute shader né funzioni solo TSL; le novità di rendering di three.js arrivano prima su WebGPURenderer."
+          },
+          "modules": [
+            "renderer-webgl"
+          ],
+          "checks": []
+        }
+      ],
+      "rules": [
+        {
+          "when": [
+            [
+              "legacyShaders",
+              "==",
+              true
+            ]
+          ],
+          "pick": "webgl",
+          "because": {
+            "en": "You have GLSL/EffectComposer code to keep, and WebGPURenderer does not run it.",
+            "it": "Hai codice GLSL/EffectComposer da mantenere e WebGPURenderer non lo esegue."
+          }
+        },
+        {
+          "when": [
+            [
+              "xr",
+              "==",
+              true
+            ]
+          ],
+          "pick": "webgl",
+          "because": {
+            "en": "WebXR is a requirement: WebGLRenderer is the mature XR path; XR on WebGPURenderer is newer and runs on its WebGL2 backend.",
+            "it": "WebXR è un requisito: WebGLRenderer è la strada XR matura; l'XR su WebGPURenderer è più recente e gira sul suo backend WebGL2."
+          }
+        },
+        {
+          "when": [],
+          "pick": "webgpu",
+          "because": {
+            "en": "No legacy shader code and no XR requirement: WebGPURenderer gives you WebGPU where it exists and WebGL2 everywhere else, with one codebase.",
+            "it": "Nessun codice shader legacy e nessun requisito XR: WebGPURenderer ti dà WebGPU dove esiste e WebGL2 ovunque, con un solo codice."
+          }
+        }
+      ]
+    },
+    {
+      "id": "repetition",
+      "title": {
+        "en": "Repeated objects",
+        "it": "Oggetti ripetuti"
+      },
+      "question": {
+        "en": "How are many copies of objects drawn?",
+        "it": "Come si disegnano tante copie di oggetti?"
+      },
+      "lab": "instancing",
+      "default": "meshes",
+      "options": [
+        {
+          "id": "meshes",
+          "label": {
+            "en": "Plain Mesh per object",
+            "it": "Una Mesh per oggetto"
+          },
+          "summary": {
+            "en": "One draw call per object. Simplest code; fine up to a few hundred objects.",
+            "it": "Una draw call per oggetto. Il codice più semplice; va bene fino a qualche centinaio di oggetti."
+          },
+          "tradeoffs": {
+            "en": "Draw calls and scene-graph traversal grow linearly: thousands of meshes cost CPU every frame.",
+            "it": "Draw call e attraversamento della scena crescono linearmente: migliaia di mesh costano CPU a ogni frame."
+          },
+          "modules": [],
+          "checks": [
+            "mesh-in-loop"
+          ]
+        },
+        {
+          "id": "instanced-mesh2",
+          "label": {
+            "en": "InstancedMesh2 (@three.ez/instanced-mesh)",
+            "it": "InstancedMesh2 (@three.ez/instanced-mesh)"
+          },
+          "summary": {
+            "en": "One geometry drawn many times in one call, with per-instance frustum culling (linear or BVH), sorting, LOD, shadow LOD, raycasting and per-instance uniforms, on WebGL and WebGPU.",
+            "it": "Una geometria disegnata molte volte in una sola call, con frustum culling per istanza (lineare o BVH), sorting, LOD, shadow LOD, raycasting e uniform per istanza, su WebGL e WebGPU."
+          },
+          "tradeoffs": {
+            "en": "One mesh per geometry. Await prepareInstancedRenderer(renderer) before creating any InstancedMesh2.",
+            "it": "Una mesh per geometria. Serve await prepareInstancedRenderer(renderer) prima di creare qualsiasi InstancedMesh2."
+          },
+          "modules": [
+            "instanced"
+          ],
+          "checks": [
+            "im2-without-prepare"
+          ]
+        },
+        {
+          "id": "batched-mesh",
+          "label": {
+            "en": "BatchedMesh (three.js)",
+            "it": "BatchedMesh (three.js)"
+          },
+          "summary": {
+            "en": "Many different geometries sharing one material in one object. On WebGL2 they are drawn with multi-draw: a handful of draw calls even when every object has its own shape.",
+            "it": "Tante geometrie diverse che condividono un materiale in un solo oggetto. Su WebGL2 si disegnano con multi-draw: poche draw call anche quando ogni oggetto ha una forma propria."
+          },
+          "tradeoffs": {
+            "en": "On the native WebGPU backend (three r186) WebGPU has no multi-draw yet, so BatchedMesh issues one draw per visible instance: measured 584 draws for 1,200 props, 45,566 for 50,000 (InstancedMesh2: 4). One material for the whole batch; capacity is reserved up front.",
+            "it": "Sul backend WebGPU nativo (three r186) WebGPU non ha ancora il multi-draw, quindi BatchedMesh emette una draw per ogni istanza visibile: misurate 584 draw per 1.200 oggetti, 45.566 per 50.000 (InstancedMesh2: 4). Un solo materiale per tutto il batch; la capacità si riserva in anticipo."
+          },
+          "modules": [
+            "batched"
+          ],
+          "checks": []
+        }
+      ],
+      "rules": [
+        {
+          "when": [
+            [
+              "copies",
+              "<",
+              200
+            ]
+          ],
+          "pick": "meshes",
+          "because": {
+            "en": "Under ~200 copies the draw-call savings are too small to justify the extra structure.",
+            "it": "Sotto le ~200 copie il risparmio di draw call è troppo piccolo per giustificare la struttura in più."
+          }
+        },
+        {
+          "when": [
+            [
+              "uniqueGeometries",
+              ">",
+              8
+            ],
+            [
+              "copiesPerGeometry",
+              "<",
+              50
+            ],
+            [
+              "decision.renderer",
+              "==",
+              "webgl"
+            ]
+          ],
+          "pick": "batched-mesh",
+          "because": {
+            "en": "Many distinct shapes with few copies each on WebGLRenderer: BatchedMesh multi-draws them in a handful of calls, instancing would need one mesh per shape.",
+            "it": "Tante forme diverse con poche copie ciascuna su WebGLRenderer: BatchedMesh le disegna in multi-draw con poche call, l'instancing richiederebbe una mesh per forma."
+          }
+        },
+        {
+          "when": [
+            [
+              "uniqueGeometries",
+              ">",
+              8
+            ],
+            [
+              "copiesPerGeometry",
+              "<",
+              50
+            ],
+            [
+              "copies",
+              "<",
+              500
+            ]
+          ],
+          "pick": "batched-mesh",
+          "because": {
+            "en": "Many distinct shapes and few objects overall: even with one draw per instance on WebGPU, BatchedMesh stays within budget and keeps one object to manage.",
+            "it": "Tante forme diverse e pochi oggetti in tutto: anche con una draw per istanza su WebGPU, BatchedMesh resta nel budget e tiene un solo oggetto da gestire."
+          }
+        },
+        {
+          "when": [],
+          "pick": "instanced-mesh2",
+          "because": {
+            "en": "Many copies: InstancedMesh2 draws each geometry in one call on both backends and adds per-instance culling and LOD. (On WebGPU, BatchedMesh would issue one draw per visible instance.)",
+            "it": "Molte copie: InstancedMesh2 disegna ogni geometria con una call su entrambi i backend e aggiunge culling e LOD per istanza. (Su WebGPU, BatchedMesh emetterebbe una draw per istanza visibile.)"
+          }
+        }
+      ]
+    },
+    {
+      "id": "culling",
+      "title": {
+        "en": "Culling",
+        "it": "Culling"
+      },
+      "question": {
+        "en": "How is off-screen work skipped?",
+        "it": "Come si evita il lavoro fuori schermo?"
+      },
+      "lab": "culling",
+      "default": "object",
+      "options": [
+        {
+          "id": "object",
+          "label": {
+            "en": "three.js per-object culling",
+            "it": "Culling per oggetto di three.js"
+          },
+          "summary": {
+            "en": "Each Mesh is tested against the camera frustum with its bounding sphere. Free with plain meshes; an InstancedMesh is one object, so it is drawn whole or not at all.",
+            "it": "Ogni Mesh è testata contro il frustum della camera con la sua bounding sphere. Gratis con mesh normali; un InstancedMesh è un solo oggetto, quindi si disegna tutto o niente."
+          },
+          "tradeoffs": {
+            "en": "No per-instance culling: a field of instances spread across the world is drawn entirely.",
+            "it": "Nessun culling per istanza: un campo di istanze sparse nel mondo viene disegnato per intero."
+          },
+          "modules": [],
+          "checks": []
+        },
+        {
+          "id": "instanced-linear",
+          "label": {
+            "en": "Per-instance linear (InstancedMesh2)",
+            "it": "Per istanza lineare (InstancedMesh2)"
+          },
+          "summary": {
+            "en": "Every instance is tested each frame. No setup, no update cost when instances move: the right choice when most instances move.",
+            "it": "Ogni istanza è testata a ogni frame. Nessun setup, nessun costo quando le istanze si muovono: la scelta giusta quando la maggior parte si muove."
+          },
+          "tradeoffs": {
+            "en": "Cost grows with the total instance count, visible or not.",
+            "it": "Il costo cresce con il numero totale di istanze, visibili o no."
+          },
+          "modules": [
+            "instanced"
+          ],
+          "checks": []
+        },
+        {
+          "id": "instanced-bvh",
+          "label": {
+            "en": "Per-instance BVH (InstancedMesh2)",
+            "it": "Per istanza con BVH (InstancedMesh2)"
+          },
+          "summary": {
+            "en": "A bounding volume hierarchy skips whole off-screen regions at once: cost follows what is visible, not the total. Also accelerates raycasting on the instances.",
+            "it": "Una bounding volume hierarchy salta intere regioni fuori schermo in un colpo: il costo segue ciò che è visibile, non il totale. Accelera anche il raycasting sulle istanze."
+          },
+          "tradeoffs": {
+            "en": "Moving instances must be refitted in the tree: with many movers it costs more than it saves. Build it after the matrices are set.",
+            "it": "Le istanze che si muovono vanno aggiornate nell'albero: con molti oggetti in movimento costa più di quanto fa risparmiare. Va costruito dopo aver impostato le matrici."
+          },
+          "modules": [
+            "instanced"
+          ],
+          "checks": []
+        },
+        {
+          "id": "none",
+          "label": {
+            "en": "No culling",
+            "it": "Nessun culling"
+          },
+          "summary": {
+            "en": "Everything is drawn. Correct when everything is always on screen (a product on a turntable).",
+            "it": "Si disegna tutto. Corretto quando tutto è sempre in vista (un prodotto su un piatto rotante)."
+          },
+          "tradeoffs": {
+            "en": "Wastes GPU on anything the camera cannot see.",
+            "it": "Spreca GPU su tutto ciò che la camera non vede."
+          },
+          "modules": [],
+          "checks": []
+        }
+      ],
+      "rules": [
+        {
+          "when": [
+            [
+              "decision.repetition",
+              "!=",
+              "instanced-mesh2"
+            ]
+          ],
+          "pick": "object",
+          "because": {
+            "en": "Without InstancedMesh2 the per-object culling of three.js is what you have (BatchedMesh culls its instances by itself).",
+            "it": "Senza InstancedMesh2 hai il culling per oggetto di three.js (BatchedMesh fa culling delle sue istanze da solo)."
+          }
+        },
+        {
+          "when": [
+            [
+              "worldScale",
+              "==",
+              "compact"
+            ],
+            [
+              "copies",
+              "<",
+              20000
+            ]
+          ],
+          "pick": "none",
+          "because": {
+            "en": "The whole set stays on screen: testing instances would cost CPU and skip nothing.",
+            "it": "Tutto l'insieme resta in vista: testare le istanze costerebbe CPU senza scartare niente."
+          }
+        },
+        {
+          "when": [
+            [
+              "dynamicShare",
+              ">",
+              0.3
+            ]
+          ],
+          "pick": "instanced-linear",
+          "because": {
+            "en": "Over 30% of the instances move every frame: refitting a BVH would cost more than the linear test it replaces.",
+            "it": "Più del 30% delle istanze si muove a ogni frame: aggiornare una BVH costerebbe più del test lineare che sostituisce."
+          }
+        },
+        {
+          "when": [
+            [
+              "copies",
+              ">=",
+              10000
+            ],
+            [
+              "worldScale",
+              "==",
+              "wide"
+            ]
+          ],
+          "pick": "instanced-bvh",
+          "because": {
+            "en": "Many mostly static instances spread over a wide world: the BVH discards whole off-screen regions at once.",
+            "it": "Molte istanze per lo più statiche sparse in un mondo ampio: la BVH scarta intere regioni fuori schermo in un colpo."
+          }
+        },
+        {
+          "when": [],
+          "pick": "instanced-linear",
+          "because": {
+            "en": "A moderate instance count: the linear per-instance test is cheap and needs no maintenance.",
+            "it": "Un numero di istanze moderato: il test lineare per istanza costa poco e non richiede manutenzione."
+          }
+        }
+      ]
+    },
+    {
+      "id": "lod",
+      "title": {
+        "en": "Level of detail",
+        "it": "Livelli di dettaglio"
+      },
+      "question": {
+        "en": "Do far objects get simpler geometry?",
+        "it": "Gli oggetti lontani usano geometrie più semplici?"
+      },
+      "lab": "lod",
+      "default": "none",
+      "options": [
+        {
+          "id": "none",
+          "label": {
+            "en": "No LOD",
+            "it": "Nessun LOD"
+          },
+          "summary": {
+            "en": "Every object keeps full detail at every distance.",
+            "it": "Ogni oggetto mantiene tutto il dettaglio a ogni distanza."
+          },
+          "tradeoffs": {
+            "en": "Distant objects that cover a few pixels still cost all their triangles.",
+            "it": "Gli oggetti lontani che coprono pochi pixel costano comunque tutti i loro triangoli."
+          },
+          "modules": [],
+          "checks": []
+        },
+        {
+          "id": "instanced-lod",
+          "label": {
+            "en": "Instanced LOD (InstancedMesh2 + simplify-geometry)",
+            "it": "LOD istanziato (InstancedMesh2 + simplify-geometry)"
+          },
+          "summary": {
+            "en": "Simplified levels generated with meshoptimizer; each instance picks its level by distance, still in one draw call per level. Shadow LOD lowers shadow cost too.",
+            "it": "Livelli semplificati generati con meshoptimizer; ogni istanza sceglie il livello in base alla distanza, sempre con una draw call per livello. Lo shadow LOD riduce anche il costo delle ombre."
+          },
+          "tradeoffs": {
+            "en": "Levels are generated at load time (meshoptimizer is WebAssembly: await simplifyReady()). Level geometries must fit inside the base geometry.",
+            "it": "I livelli si generano al caricamento (meshoptimizer è WebAssembly: await simplifyReady()). Le geometrie dei livelli devono stare dentro quella base."
+          },
+          "modules": [
+            "instanced",
+            "lod"
+          ],
+          "checks": []
+        },
+        {
+          "id": "object-lod",
+          "label": {
+            "en": "Object LOD (THREE.LOD + simplify-geometry)",
+            "it": "LOD per oggetto (THREE.LOD + simplify-geometry)"
+          },
+          "summary": {
+            "en": "A few unique detailed meshes switch geometry by distance with THREE.LOD.",
+            "it": "Poche mesh uniche e dettagliate cambiano geometria in base alla distanza con THREE.LOD."
+          },
+          "tradeoffs": {
+            "en": "One object per level per mesh: right for hero objects, wrong for thousands of copies.",
+            "it": "Un oggetto per livello per mesh: giusto per oggetti hero, sbagliato per migliaia di copie."
+          },
+          "modules": [
+            "lod"
+          ],
+          "checks": []
+        }
+      ],
+      "rules": [
+        {
+          "when": [
+            [
+              "decision.repetition",
+              "==",
+              "instanced-mesh2"
+            ],
+            [
+              "trianglesPerObject",
+              ">=",
+              2000
+            ],
+            [
+              "worldScale",
+              "==",
+              "wide"
+            ]
+          ],
+          "pick": "instanced-lod",
+          "because": {
+            "en": "Detailed instances seen at many distances: far instances can drop most of their triangles.",
+            "it": "Istanze dettagliate viste a molte distanze: quelle lontane possono perdere la maggior parte dei triangoli."
+          }
+        },
+        {
+          "when": [
+            [
+              "heroObjects",
+              ">",
+              0
+            ],
+            [
+              "trianglesPerObject",
+              ">=",
+              20000
+            ]
+          ],
+          "pick": "object-lod",
+          "because": {
+            "en": "A few heavy unique meshes seen near and far: THREE.LOD with simplified levels.",
+            "it": "Poche mesh uniche e pesanti viste da vicino e da lontano: THREE.LOD con livelli semplificati."
+          }
+        },
+        {
+          "when": [],
+          "pick": "none",
+          "because": {
+            "en": "Objects are light or always seen at a similar distance: LOD would add work and no saving.",
+            "it": "Gli oggetti sono leggeri o visti sempre a distanza simile: il LOD aggiungerebbe lavoro senza risparmio."
+          }
+        }
+      ]
+    },
+    {
+      "id": "spatial",
+      "title": {
+        "en": "Spatial queries",
+        "it": "Query spaziali"
+      },
+      "question": {
+        "en": "How are rays and proximity queries answered?",
+        "it": "Come si rispondono raycast e query di prossimità?"
+      },
+      "lab": "physics",
+      "default": "none",
+      "options": [
+        {
+          "id": "none",
+          "label": {
+            "en": "No queries",
+            "it": "Nessuna query"
+          },
+          "summary": {
+            "en": "Nothing is picked or tested against geometry.",
+            "it": "Niente viene selezionato o testato contro la geometria."
+          },
+          "tradeoffs": {
+            "en": "-",
+            "it": "-"
+          },
+          "modules": [],
+          "checks": []
+        },
+        {
+          "id": "raycaster",
+          "label": {
+            "en": "THREE.Raycaster",
+            "it": "THREE.Raycaster"
+          },
+          "summary": {
+            "en": "The built-in raycaster tests every triangle of every candidate mesh. Fine for occasional clicks on light geometry.",
+            "it": "Il raycaster integrato testa ogni triangolo di ogni mesh candidata. Va bene per click occasionali su geometria leggera."
+          },
+          "tradeoffs": {
+            "en": "Cost grows with triangle count: rays every frame against heavy meshes stall the main thread.",
+            "it": "Il costo cresce con i triangoli: raycast a ogni frame contro mesh pesanti bloccano il main thread."
+          },
+          "modules": [],
+          "checks": [
+            "raycast-scene-recursive"
+          ]
+        },
+        {
+          "id": "bvh",
+          "label": {
+            "en": "three-mesh-bvh",
+            "it": "three-mesh-bvh"
+          },
+          "summary": {
+            "en": "A BVH per geometry turns raycasts and shapecasts into logarithmic queries: picking, ground snapping and character collision against static meshes, every frame.",
+            "it": "Una BVH per geometria rende raycast e shapecast logaritmici: picking, aggancio al terreno e collisioni del personaggio contro mesh statiche, a ogni frame."
+          },
+          "tradeoffs": {
+            "en": "Queries only: it reports hits, it does not simulate. Building the tree takes time and memory per geometry.",
+            "it": "Solo query: riporta i contatti, non simula. Costruire l'albero costa tempo e memoria per ogni geometria."
+          },
+          "modules": [
+            "bvh"
+          ],
+          "checks": [
+            "raycast-scene-recursive"
+          ]
+        }
+      ],
+      "rules": [
+        {
+          "when": [
+            [
+              "needsAny",
+              "==",
+              false
+            ]
+          ],
+          "pick": "none",
+          "because": {
+            "en": "No picking, ground or collision needs.",
+            "it": "Nessuna esigenza di picking, terreno o collisioni."
+          }
+        },
+        {
+          "when": [
+            [
+              "needs",
+              "has",
+              "ground"
+            ]
+          ],
+          "pick": "bvh",
+          "because": {
+            "en": "Ground snapping queries geometry every frame: a BVH keeps that cheap.",
+            "it": "L'aggancio al terreno interroga la geometria a ogni frame: una BVH lo mantiene economico."
+          }
+        },
+        {
+          "when": [
+            [
+              "needs",
+              "has",
+              "character"
+            ]
+          ],
+          "pick": "bvh",
+          "because": {
+            "en": "A character controller shapecasts against the level every frame: a BVH keeps that cheap.",
+            "it": "Un character controller fa shapecast contro il livello a ogni frame: una BVH lo mantiene economico."
+          }
+        },
+        {
+          "when": [
+            [
+              "queryMeshTriangles",
+              ">=",
+              20000
+            ]
+          ],
+          "pick": "bvh",
+          "because": {
+            "en": "Rays against heavy meshes: a BVH makes each ray logarithmic in the triangle count.",
+            "it": "Raggi contro mesh pesanti: una BVH rende ogni raggio logaritmico rispetto ai triangoli."
+          }
+        },
+        {
+          "when": [],
+          "pick": "raycaster",
+          "because": {
+            "en": "Occasional picking on light geometry: the built-in raycaster is enough.",
+            "it": "Picking occasionale su geometria leggera: il raycaster integrato basta."
+          }
+        }
+      ]
+    },
+    {
+      "id": "physics",
+      "title": {
+        "en": "Physics",
+        "it": "Fisica"
+      },
+      "question": {
+        "en": "Do objects need simulated dynamics?",
+        "it": "Gli oggetti hanno bisogno di dinamica simulata?"
+      },
+      "lab": "physics",
+      "default": "none",
+      "options": [
+        {
+          "id": "none",
+          "label": {
+            "en": "No physics engine",
+            "it": "Nessun motore fisico"
+          },
+          "summary": {
+            "en": "Motion is authored or kinematic; geometry queries (BVH) answer where things are.",
+            "it": "Il movimento è animato o cinematico; le query geometriche (BVH) dicono dove stanno le cose."
+          },
+          "tradeoffs": {
+            "en": "No forces, no contacts between moving bodies, no stacking.",
+            "it": "Niente forze, niente contatti tra corpi in movimento, niente impilamento."
+          },
+          "modules": [],
+          "checks": []
+        },
+        {
+          "id": "rapier",
+          "label": {
+            "en": "Rapier (@dimforge/rapier3d-compat)",
+            "it": "Rapier (@dimforge/rapier3d-compat)"
+          },
+          "summary": {
+            "en": "A real rigid-body engine in WebAssembly: contacts between moving bodies, stacking, joints, vehicles, character controller, deterministic stepping.",
+            "it": "Un vero motore a corpi rigidi in WebAssembly: contatti tra corpi in movimento, impilamento, giunti, veicoli, character controller, step deterministico."
+          },
+          "tradeoffs": {
+            "en": "A WASM module to load (await RAPIER.init()), a fixed timestep to respect, and a sync step from bodies to meshes every frame.",
+            "it": "Un modulo WASM da caricare (await RAPIER.init()), un timestep fisso da rispettare e una sincronizzazione corpi → mesh a ogni frame."
+          },
+          "modules": [
+            "physics"
+          ],
+          "checks": [
+            "physics-variable-step"
+          ]
+        }
+      ],
+      "rules": [
+        {
+          "when": [
+            [
+              "needs",
+              "has",
+              "stacking"
+            ]
+          ],
+          "pick": "rapier",
+          "because": {
+            "en": "Stacking needs contact resolution between moving bodies: that is a physics engine's job.",
+            "it": "L'impilamento richiede la risoluzione dei contatti tra corpi in movimento: è il lavoro di un motore fisico."
+          }
+        },
+        {
+          "when": [
+            [
+              "needs",
+              "has",
+              "joints"
+            ]
+          ],
+          "pick": "rapier",
+          "because": {
+            "en": "Joints need a constraint solver.",
+            "it": "I giunti richiedono un solutore di vincoli."
+          }
+        },
+        {
+          "when": [
+            [
+              "needs",
+              "has",
+              "vehicles"
+            ]
+          ],
+          "pick": "rapier",
+          "because": {
+            "en": "Vehicles need suspension and friction simulation.",
+            "it": "I veicoli richiedono la simulazione di sospensioni e attrito."
+          }
+        },
+        {
+          "when": [
+            [
+              "needs",
+              "has",
+              "collisionResponse"
+            ]
+          ],
+          "pick": "rapier",
+          "because": {
+            "en": "Moving bodies must push each other and bounce: that is contact response, not a query.",
+            "it": "I corpi in movimento devono spingersi e rimbalzare: è risposta ai contatti, non una query."
+          }
+        },
+        {
+          "when": [
+            [
+              "needs",
+              "has",
+              "determinism"
+            ]
+          ],
+          "pick": "rapier",
+          "because": {
+            "en": "Deterministic simulation (replays, lockstep networking) needs a fixed-step engine.",
+            "it": "Una simulazione deterministica (replay, rete lockstep) richiede un motore a step fisso."
+          }
+        },
+        {
+          "when": [],
+          "pick": "none",
+          "because": {
+            "en": "Only queries (picking, ground, character against static geometry): a BVH answers them without simulating anything.",
+            "it": "Solo query (picking, terreno, personaggio contro geometria statica): una BVH le risponde senza simulare nulla."
+          }
+        }
+      ]
+    },
+    {
+      "id": "assets",
+      "title": {
+        "en": "Assets",
+        "it": "Asset"
+      },
+      "question": {
+        "en": "How are models and textures loaded?",
+        "it": "Come si caricano modelli e texture?"
+      },
+      "lab": null,
+      "default": "procedural",
+      "options": [
+        {
+          "id": "procedural",
+          "label": {
+            "en": "Procedural geometry",
+            "it": "Geometria procedurale"
+          },
+          "summary": {
+            "en": "Geometry is built in code; no loaders.",
+            "it": "La geometria si costruisce nel codice; nessun loader."
+          },
+          "tradeoffs": {
+            "en": "-",
+            "it": "-"
+          },
+          "modules": [],
+          "checks": []
+        },
+        {
+          "id": "gltf",
+          "label": {
+            "en": "glTF + Meshopt + KTX2",
+            "it": "glTF + Meshopt + KTX2"
+          },
+          "summary": {
+            "en": "GLTFLoader with the Meshopt decoder (compressed geometry) and KTX2Loader (GPU-compressed textures), configured once and shared.",
+            "it": "GLTFLoader con decoder Meshopt (geometria compressa) e KTX2Loader (texture compresse per GPU), configurati una volta e condivisi."
+          },
+          "tradeoffs": {
+            "en": "The Basis transcoder files are copied to public/basis at install time. Compress assets with gltf-transform before shipping.",
+            "it": "I file del transcoder Basis vengono copiati in public/basis all'installazione. Comprimi gli asset con gltf-transform prima di pubblicare."
+          },
+          "modules": [
+            "assets"
+          ],
+          "checks": [
+            "missing-dispose"
+          ]
+        }
+      ],
+      "rules": [
+        {
+          "when": [
+            [
+              "assets",
+              "==",
+              "gltf"
+            ]
+          ],
+          "pick": "gltf",
+          "because": {
+            "en": "Authored models: one shared, compressed loading pipeline.",
+            "it": "Modelli creati in un editor: una pipeline di caricamento condivisa e compressa."
+          }
+        },
+        {
+          "when": [],
+          "pick": "procedural",
+          "because": {
+            "en": "Geometry is generated in code.",
+            "it": "La geometria è generata nel codice."
+          }
+        }
+      ]
+    },
+    {
+      "id": "post",
+      "title": {
+        "en": "Post-processing",
+        "it": "Post-processing"
+      },
+      "question": {
+        "en": "Is there a post-processing pass?",
+        "it": "C'è un passaggio di post-processing?"
+      },
+      "lab": null,
+      "default": "none",
+      "options": [
+        {
+          "id": "none",
+          "label": {
+            "en": "None",
+            "it": "Nessuno"
+          },
+          "summary": {
+            "en": "The scene is rendered straight to the canvas with tone mapping.",
+            "it": "La scena si renderizza direttamente sul canvas con il tone mapping."
+          },
+          "tradeoffs": {
+            "en": "-",
+            "it": "-"
+          },
+          "modules": [],
+          "checks": []
+        },
+        {
+          "id": "bloom",
+          "label": {
+            "en": "Bloom",
+            "it": "Bloom"
+          },
+          "summary": {
+            "en": "A bloom pass: RenderPipeline with the TSL BloomNode on WebGPURenderer, EffectComposer with UnrealBloomPass on WebGLRenderer.",
+            "it": "Un passaggio bloom: RenderPipeline con il BloomNode TSL su WebGPURenderer, EffectComposer con UnrealBloomPass su WebGLRenderer."
+          },
+          "tradeoffs": {
+            "en": "Full-screen passes cost fill rate: budget them on mobile.",
+            "it": "I passaggi a schermo intero costano fill rate: mettili in budget su mobile."
+          },
+          "modules": [
+            "post"
+          ],
+          "checks": [
+            "deprecated-postprocessing"
+          ]
+        }
+      ],
+      "rules": [
+        {
+          "when": [
+            [
+              "look",
+              "==",
+              "bloom"
+            ]
+          ],
+          "pick": "bloom",
+          "because": {
+            "en": "You asked for a bloom look.",
+            "it": "Hai chiesto un look con bloom."
+          }
+        },
+        {
+          "when": [],
+          "pick": "none",
+          "because": {
+            "en": "No post-processing requested.",
+            "it": "Nessun post-processing richiesto."
+          }
+        }
+      ]
+    }
+  ],
+  "budgets": {
+    "desktop": {
+      "drawCalls": 1000,
+      "triangles": 3000000,
+      "frameMs": 16.6
+    },
+    "mobile": {
+      "drawCalls": 250,
+      "triangles": 500000,
+      "frameMs": 16.6
+    }
+  }
+}

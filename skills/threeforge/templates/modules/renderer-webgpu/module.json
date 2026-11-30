@@ -1,0 +1,10 @@
+{
+  "id": "renderer-webgpu",
+  "dependencies": ["three"],
+  "devDependencies": ["@types/three"],
+  "systems": [],
+  "agents": [
+    "Renderer: WebGPURenderer (`three/webgpu`) with automatic WebGL2 fallback. Shaders are TSL node materials (`three/tsl`); GLSL `ShaderMaterial`, `onBeforeCompile` and `EffectComposer` do not run here. Post-processing goes through `RenderPipeline`. Drive frames with `renderer.setAnimationLoop` (see `src/core/renderer.ts`).",
+    "The WebGL2 fallback never certifies WebGPU: run `npm run test:browser` on a machine with WebGPU before claiming a WebGPU change works."
+  ]
+}

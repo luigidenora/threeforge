@@ -1,0 +1,12 @@
+{
+  "id": "lod",
+  "dependencies": ["@three.ez/simplify-geometry"],
+  "devDependencies": [],
+  "systems": [
+    { "when": { "lod": "instanced-lod" }, "file": "./instanced-field-lod", "export": "InstancedFieldLodSystem", "order": 20, "replaces": "InstancedFieldSystem" },
+    { "when": { "lod": "object-lod" }, "file": "./hero-lod", "export": "HeroLodSystem", "order": 25 }
+  ],
+  "agents": [
+    "LOD: levels are generated with `@three.ez/simplify-geometry` (meshoptimizer, WebAssembly: `await simplifyReady()` first). Ratios and distances live in `config.lod`. Level geometries must fit inside the base geometry; simplified ones do."
+  ]
+}

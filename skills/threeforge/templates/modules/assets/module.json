@@ -1,0 +1,10 @@
+{
+  "id": "assets",
+  "dependencies": [],
+  "devDependencies": [],
+  "systems": [],
+  "scripts": { "postinstall": "node scripts/copy-decoders.mjs" },
+  "agents": [
+    "Assets: one shared `Assets` pipeline (src/core/assets.ts): GLTFLoader + Meshopt + KTX2. Create it once after the renderer, never per load. Register every loaded geometry, material and texture in `app.disposables` or dispose them when the model leaves the scene. Ship compressed assets (gltf-transform, meshopt + ktx2)."
+  ]
+}

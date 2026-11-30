@@ -1,0 +1,12 @@
+{
+  "id": "physics",
+  "dependencies": ["@dimforge/rapier3d-compat"],
+  "devDependencies": [],
+  "systems": [
+    { "file": "./physics", "export": "PhysicsSystem", "order": 30 }
+  ],
+  "agents": [
+    "Physics: Rapier (`@dimforge/rapier3d-compat`, WASM inlined). `await initPhysics()` before creating a `Simulation`. Step only in `fixedUpdate` (the app's fixed-step loop, `config.loop.fixedStep`), never with the variable frame delta. Rendering copies transforms out of the simulation in `update`; gameplay never reads meshes to decide physics.",
+    "Free Rapier objects you create (`world.free()` on dispose). Keep the simulation testable in Node: logic in `src/physics/`, rendering glue in `src/systems/physics.ts`."
+  ]
+}

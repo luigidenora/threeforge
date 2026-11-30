@@ -1,0 +1,11 @@
+{
+  "id": "batched",
+  "dependencies": [],
+  "devDependencies": [],
+  "systems": [
+    { "file": "./batched-props", "export": "BatchedPropsSystem", "order": 20 }
+  ],
+  "agents": [
+    "Repeated objects: `BatchedMesh` (three.js) for many distinct geometries sharing one material. Capacity (instances, vertices, indices) is reserved at construction: grow it deliberately, never per frame. All geometries in one batch must be either indexed or non-indexed."
+  ]
+}
