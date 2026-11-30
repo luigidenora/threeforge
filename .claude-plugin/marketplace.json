@@ -1,20 +1,27 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
-  "name": "threeforge",
+  "name": "three.ez",
   "metadata": {
-    "description": "threeforge: decide, scaffold, review and teach three.js / WebGPU apps."
+    "description": "three.ez plugins for Claude Code: @three.ez/forge decides, scaffolds, reviews and teaches three.js / WebGPU apps."
   },
   "owner": {
     "name": "Luigi Denora"
   },
   "plugins": [
     {
-      "name": "threeforge",
+      "name": "forge",
       "description": "Decide, scaffold, review and teach three.js / WebGPU apps with a local lab that measures the trade-offs.",
       "version": "0.1.0",
       "source": "./",
       "category": "development",
-      "tags": ["three.js", "webgpu", "3d", "scaffold", "code-review", "education"]
+      "tags": [
+        "three.js",
+        "webgpu",
+        "3d",
+        "scaffold",
+        "code-review",
+        "education"
+      ]
     }
   ]
 }

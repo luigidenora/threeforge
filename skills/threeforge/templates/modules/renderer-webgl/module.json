@@ -1,9 +1,0 @@
-{
-  "id": "renderer-webgl",
-  "dependencies": ["three"],
-  "devDependencies": ["@types/three"],
-  "systems": [],
-  "agents": [
-    "Renderer: classic WebGLRenderer. GLSL `ShaderMaterial`, `onBeforeCompile` and `EffectComposer` are available; TSL/compute are not. Moving to WebGPURenderer later is a decision change: run `/threeforge decide renderer webgpu` and port shaders to TSL."
-  ]
-}

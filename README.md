@@ -1,4 +1,4 @@
-# threeforge
+# @three.ez/forge
 
 A Claude Code plugin that takes a three.js / WebGPU app from "what do I want to build" to a well-structured, tested project, and keeps it honest afterwards.
 
@@ -8,56 +8,68 @@ A Claude Code plugin that takes a three.js / WebGPU app from "what do I want to 
 - **Keep it honest.** A detector runs after every edit (allocations in frame code, GLSL under WebGPU, InstancedMesh2 without `prepareInstancedRenderer`...), a reviewer agent checks changes against the recorded decisions, a test writer covers behavior, a performance auditor measures, and a judge scores the project before a release.
 - **Fit the user.** Guided users get explanations, the lab for every close call and enforced reviews; experts get a one-line brief, one confirmation and no friction.
 
+## Names
+
+| Where | Name |
+| --- | --- |
+| npm package | `@three.ez/forge` |
+| Claude Code marketplace | `three.ez` |
+| Claude Code plugin and skill | `forge` → install `forge@three.ez`, command `/forge`, agents `forge:forge-reviewer`, `forge:forge-test-writer`, `forge:forge-perf-auditor`, `forge:forge-judge` |
+| In a project | `forge.json` (decisions, committed), `.forge/` (local state, ignored) |
+| CLI | `skills/forge/scripts/forge` (npm bin: `three-ez-forge`) |
+
+Claude Code plugin names must be kebab-case, so the scope lives in the marketplace name: `forge@three.ez` reads as `@three.ez/forge`.
+
 ## Install
 
 Try it for one session:
 
 ```sh
-claude --plugin-dir /path/to/threeforge
+claude --plugin-dir /path/to/this/repo
 ```
 
-Or install it from this directory as a local marketplace:
+Or install it through its marketplace (a local path, or the GitHub repo):
 
 ```sh
-claude plugin marketplace add /path/to/threeforge
-claude plugin install threeforge@threeforge
+claude plugin marketplace add /path/to/this/repo     # or: luigidenora/threeforge
+claude plugin install forge@three.ez
 ```
 
-Requires Node.js >= 22 and npm. The lab installs its pinned dependencies once into `~/.cache/threeforge/` on first start (network needed once).
+Requires Node.js >= 22 and npm. The lab installs its pinned dependencies once into `~/.cache/three.ez/forge/` on first start (network needed once).
 
 ## Use
 
 ```
-/threeforge                       context-aware menu
-/threeforge new                   interview → blueprint → (lab) → scaffold
-/threeforge new "open world, 50k trees, ground snapping, mobile"   expert one-liner
-/threeforge explore culling       open the lab on a scene
-/threeforge decide physics rapier change a decision (with a reason)
-/threeforge add physics           add a capability to a generated project
-/threeforge review | test | audit | judge
-/threeforge teach culling         explanation at your level, on your code
-/threeforge level expert          stored once per user
+/forge                       context-aware menu
+/forge new                   interview → blueprint → (lab) → scaffold
+/forge new "open world, 50k trees, ground snapping, mobile"   expert one-liner
+/forge explore culling       open the lab on a scene
+/forge decide physics rapier change a decision (with a reason)
+/forge add physics           add a capability to a generated project
+/forge review | test | audit | judge
+/forge teach culling         explanation at your level, on your code
+/forge level expert          stored once per user
 ```
 
 ## Layout
 
 | Path | What |
 |---|---|
-| `skills/threeforge/SKILL.md` | The skill: principles, levels, commands, routing |
-| `skills/threeforge/catalog/decisions.json` | The single source of truth: profile fields, decisions, options, rules, pinned stack, budgets |
-| `skills/threeforge/catalog/engine.mjs` | Rule engine shared by the CLI, the lab and the generator |
-| `skills/threeforge/scripts/threeforge` | CLI: context, level, init, recommend, decide, lab, scaffold, check, hook |
-| `skills/threeforge/lab/` | The lab (Vite app) with five scenes |
-| `skills/threeforge/templates/` | Base project and modules (`files@<decision>=<option>` for variants) |
-| `skills/threeforge/reference/` | Playbooks per command, the code floor, topic references |
-| `agents/` | `threeforge-reviewer`, `threeforge-test-writer`, `threeforge-perf-auditor`, `threeforge-judge` |
+| `skills/forge/SKILL.md` | The skill: principles, levels, commands, routing |
+| `skills/forge/catalog/decisions.json` | The single source of truth: profile fields, decisions, options, rules, pinned stack, budgets |
+| `skills/forge/catalog/engine.mjs` | Rule engine shared by the CLI, the lab and the generator |
+| `skills/forge/scripts/forge` | CLI: context, level, init, recommend, decide, lab, scaffold, check, hook |
+| `skills/forge/lab/` | The lab (Vite app) with five scenes |
+| `skills/forge/templates/` | Base project and modules (`files@<decision>=<option>` for variants) |
+| `skills/forge/reference/` | Playbooks per command, the code floor, topic references |
+| `agents/` | `forge-reviewer`, `forge-test-writer`, `forge-perf-auditor`, `forge-judge` |
 | `hooks/hooks.json` | SessionStart context, PostToolUse detector, Stop review reminder |
 | `evals/` | `claude plugin eval` cases |
 
 ## Develop
 
 ```sh
-node --test skills/threeforge/scripts/test/        # CLI, engine, detector, generator
+node --test skills/forge/scripts/test/        # CLI, engine, detector, generator
 claude plugin validate .
 claude plugin eval . --runs 1                      # runs Claude on your account: costs tokens
 ```

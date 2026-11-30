@@ -1,5 +1,5 @@
 {
-  "name": "threeforge",
+  "name": "forge",
   "description": "Decide, scaffold, review and teach three.js / WebGPU apps: an interview and a local interactive lab that measures instancing, culling, LOD and BVH-vs-physics trade-offs, a generator for a strict TypeScript project on the three.ez libraries, and review, test, performance and eval agents.",
   "version": "0.1.0",
   "author": {

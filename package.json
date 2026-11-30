@@ -1,0 +1,52 @@
+{
+  "name": "@three.ez/forge",
+  "version": "0.1.0",
+  "description": "Claude Code plugin: decide, scaffold, review and teach three.js / WebGPU apps, with a local lab that measures instancing, culling, LOD and BVH-vs-physics trade-offs.",
+  "author": "Luigi Denora (https://github.com/luigidenora)",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/luigidenora/threeforge.git"
+  },
+  "keywords": [
+    "three",
+    "three.js",
+    "threejs",
+    "webgpu",
+    "tsl",
+    "claude-code",
+    "claude-code-plugin",
+    "instancing",
+    "culling",
+    "lod",
+    "bvh",
+    "rapier"
+  ],
+  "bin": {
+    "three-ez-forge": "skills/forge/scripts/cli.mjs"
+  },
+  "files": [
+    ".claude-plugin",
+    "agents",
+    "hooks",
+    "skills",
+    "!skills/**/node_modules",
+    "!skills/**/test",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test skills/forge/scripts/test/",
+    "validate": "claude plugin validate ."
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": ">=22.18.0"
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

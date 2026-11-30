@@ -1,5 +1,5 @@
 node_modules/
-skills/threeforge/lab/node_modules/
+skills/forge/lab/node_modules/
 evals/results/
-.threeforge/
+.forge/
 *.log

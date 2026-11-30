@@ -1,0 +1,11 @@
+#!/bin/sh
+# forge launcher: needs Node >= 22 on PATH.
+DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+
+if ! command -v node >/dev/null 2>&1; then
+  if [ "$1" = "hook" ]; then exit 0; fi
+  echo "forge: Node.js >= 22 is required (node not found on PATH)." >&2
+  exit 1
+fi
+
+exec node "$DIR/cli.mjs" "$@"

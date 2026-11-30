@@ -5,9 +5,9 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ ! -f \"${CLAUDE_PLUGIN_ROOT}/skills/threeforge/scripts/threeforge\" ] || sh \"${CLAUDE_PLUGIN_ROOT}/skills/threeforge/scripts/threeforge\" hook",
+            "command": "[ ! -f \"${CLAUDE_PLUGIN_ROOT}/skills/forge/scripts/forge\" ] || sh \"${CLAUDE_PLUGIN_ROOT}/skills/forge/scripts/forge\" hook",
             "timeout": 5,
-            "statusMessage": "Loading threeforge project context"
+            "statusMessage": "Loading forge project context"
           }
         ]
       }
@@ -18,7 +18,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ ! -f \"${CLAUDE_PLUGIN_ROOT}/skills/threeforge/scripts/threeforge\" ] || sh \"${CLAUDE_PLUGIN_ROOT}/skills/threeforge/scripts/threeforge\" hook",
+            "command": "[ ! -f \"${CLAUDE_PLUGIN_ROOT}/skills/forge/scripts/forge\" ] || sh \"${CLAUDE_PLUGIN_ROOT}/skills/forge/scripts/forge\" hook",
             "timeout": 10,
             "statusMessage": "Checking three.js floor"
           }
@@ -30,9 +30,9 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ ! -f \"${CLAUDE_PLUGIN_ROOT}/skills/threeforge/scripts/threeforge\" ] || sh \"${CLAUDE_PLUGIN_ROOT}/skills/threeforge/scripts/threeforge\" hook",
+            "command": "[ ! -f \"${CLAUDE_PLUGIN_ROOT}/skills/forge/scripts/forge\" ] || sh \"${CLAUDE_PLUGIN_ROOT}/skills/forge/scripts/forge\" hook",
             "timeout": 10,
-            "statusMessage": "Checking pending threeforge review"
+            "statusMessage": "Checking pending forge review"
           }
         ]
       }
