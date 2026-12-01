@@ -1,44 +1,41 @@
 {
-  "name": "@three.ez/forge",
+  "name": "@three.ez/ai-plugins",
   "version": "0.1.0",
-  "description": "Claude Code plugin: decide, scaffold, review and teach three.js / WebGPU apps, with a local lab that measures instancing, culling, LOD and BVH-vs-physics trade-offs.",
+  "description": "AI plugins for the three.ez libraries (Claude Code marketplace \"three.ez\"): forge decides, scaffolds, reviews and teaches three.js / WebGPU apps.",
   "author": "Luigi Denora (https://github.com/luigidenora)",
   "license": "MIT",
   "type": "module",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/luigidenora/threeforge.git"
+    "url": "git+https://github.com/luigidenora/ai-plugins.git"
   },
   "keywords": [
     "three",
     "three.js",
     "threejs",
+    "three.ez",
     "webgpu",
-    "tsl",
     "claude-code",
     "claude-code-plugin",
-    "instancing",
-    "culling",
-    "lod",
-    "bvh",
-    "rapier"
+    "ai-plugins",
+    "skills",
+    "agents"
   ],
   "bin": {
-    "three-ez-forge": "skills/forge/scripts/cli.mjs"
+    "three-ez-forge": "plugins/forge/skills/forge/scripts/cli.mjs"
   },
   "files": [
     ".claude-plugin",
-    "agents",
-    "hooks",
-    "skills",
-    "!skills/**/node_modules",
-    "!skills/**/test",
+    "plugins",
+    "!plugins/**/node_modules",
+    "!plugins/**/test",
+    "!plugins/**/evals/results",
     "README.md",
     "LICENSE"
   ],
   "scripts": {
-    "test": "node --test skills/forge/scripts/test/",
-    "validate": "claude plugin validate ."
+    "test": "node --test \"plugins/*/skills/*/scripts/test/*.test.mjs\"",
+    "validate": "claude plugin validate . && for p in plugins/*/; do claude plugin validate \"$p\" || exit 1; done"
   },
   "devEngines": {
     "runtime": {

@@ -65,7 +65,7 @@ export function signals(start = process.cwd()) {
 export function contextText(start = process.cwd(), { compact = false } = {}) {
   const s = signals(start);
   const catalog = loadCatalog();
-  const lines = [`@three.ez/forge ${s.plugin} · level: ${s.user.level ?? 'unset'}${s.user.lang === null ? '' : ` · lang: ${s.user.lang}`}`];
+  const lines = [`forge ${s.plugin} · level: ${s.user.level ?? 'unset'}${s.user.lang === null ? '' : ` · lang: ${s.user.lang}`}`];
 
   if (s.project === null) {
     lines.push('No forge.json in this directory tree: a new project starts with /forge new.');

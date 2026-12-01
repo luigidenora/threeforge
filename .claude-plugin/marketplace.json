@@ -2,7 +2,7 @@
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "three.ez",
   "metadata": {
-    "description": "three.ez plugins for Claude Code: @three.ez/forge decides, scaffolds, reviews and teaches three.js / WebGPU apps."
+    "description": "AI plugins for the three.ez libraries: skills, agents and tools that help build three.js / WebGPU apps. One plugin per library, named after its npm package, plus cross-library plugins such as forge."
   },
   "owner": {
     "name": "Luigi Denora"
@@ -12,7 +12,7 @@
       "name": "forge",
       "description": "Decide, scaffold, review and teach three.js / WebGPU apps with a local lab that measures the trade-offs.",
       "version": "0.1.0",
-      "source": "./",
+      "source": "./plugins/forge",
       "category": "development",
       "tags": [
         "three.js",

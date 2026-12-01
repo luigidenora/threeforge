@@ -13,7 +13,7 @@ import { LEVELS, readUserProfile, writeUserProfile } from './lib/profile.mjs';
 import { scaffold } from './lib/scaffold.mjs';
 import { markReviewed } from './lib/state.mjs';
 
-const HELP = `@three.ez/forge ${pluginVersion()}
+const HELP = `forge ${pluginVersion()} (three.ez AI plugins)
 
 Usage: forge <command> [options]
 

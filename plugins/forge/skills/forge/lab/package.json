@@ -1,5 +1,5 @@
 {
-  "name": "@three.ez/forge-lab",
+  "name": "forge-lab",
   "private": true,
   "type": "module",
   "scripts": {

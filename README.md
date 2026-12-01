@@ -1,80 +1,52 @@
-# @three.ez/forge
+# three.ez AI plugins
 
-A Claude Code plugin that takes a three.js / WebGPU app from "what do I want to build" to a well-structured, tested project, and keeps it honest afterwards.
+Skills, agents and tools that help AI coding agents build three.js / WebGPU apps with the three.ez libraries. Published as one Claude Code marketplace, `three.ez`, and (optionally) one npm package, `@three.ez/ai-plugins`.
 
-- **Decide with evidence.** A short interview (or a one-line brief for experts) fills a scene profile; a decision catalog turns it into recommendations for renderer, repeated objects, culling, LOD, spatial queries, physics, assets and post-processing, each with the rule that decided it.
-- **See the trade-offs.** A local lab page runs the same scene with each approach (Mesh vs InstancedMesh vs InstancedMesh2 vs BatchedMesh, no culling vs whole mesh vs per instance vs BVH, LOD on/off, Raycaster vs three-mesh-bvh vs Rapier, WebGPU vs WebGL2 with a TSL compute demo), shows live numbers and a benchmark on an identical camera path, and writes your choice, with the measurements, back to the project.
-- **Generate a solid base.** Strict TypeScript, Vite, the three.ez libraries (`@three.ez/instanced-mesh`, `@three.ez/stats`, `@three.ez/simplify-geometry`), three-mesh-bvh and Rapier where chosen, an app core with ordered systems and a fixed-step loop, unit tests with independent references, a browser test that boots the real app and enforces draw-call and triangle budgets, ADRs for every decision, and an AGENTS.md for contributors and agents.
-- **Keep it honest.** A detector runs after every edit (allocations in frame code, GLSL under WebGPU, InstancedMesh2 without `prepareInstancedRenderer`...), a reviewer agent checks changes against the recorded decisions, a test writer covers behavior, a performance auditor measures, and a judge scores the project before a release.
-- **Fit the user.** Guided users get explanations, the lab for every close call and enforced reviews; experts get a one-line brief, one confirmation and no friction.
-
-## Names
-
-| Where | Name |
-| --- | --- |
-| npm package | `@three.ez/forge` |
-| Claude Code marketplace | `three.ez` |
-| Claude Code plugin and skill | `forge` → install `forge@three.ez`, command `/forge`, agents `forge:forge-reviewer`, `forge:forge-test-writer`, `forge:forge-perf-auditor`, `forge:forge-judge` |
-| In a project | `forge.json` (decisions, committed), `.forge/` (local state, ignored) |
-| CLI | `skills/forge/scripts/forge` (npm bin: `three-ez-forge`) |
-
-Claude Code plugin names must be kebab-case, so the scope lives in the marketplace name: `forge@three.ez` reads as `@three.ez/forge`.
+| Plugin | Install | What it does |
+| --- | --- | --- |
+| [forge](plugins/forge) | `forge@three.ez` | Decide, scaffold, review and teach three.js / WebGPU apps: interview, a local lab that measures the trade-offs, a project generator, review/test/eval agents |
 
 ## Install
 
-Try it for one session:
-
 ```sh
-claude --plugin-dir /path/to/this/repo
-```
-
-Or install it through its marketplace (a local path, or the GitHub repo):
-
-```sh
-claude plugin marketplace add /path/to/this/repo     # or: luigidenora/threeforge
+claude plugin marketplace add luigidenora/ai-plugins     # or a local path to this repository
 claude plugin install forge@three.ez
 ```
 
-Requires Node.js >= 22 and npm. The lab installs its pinned dependencies once into `~/.cache/three.ez/forge/` on first start (network needed once).
+Try a plugin for one session without installing: `claude --plugin-dir plugins/<name>`.
 
-## Use
+## Naming standard
 
-```
-/forge                       context-aware menu
-/forge new                   interview → blueprint → (lab) → scaffold
-/forge new "open world, 50k trees, ground snapping, mobile"   expert one-liner
-/forge explore culling       open the lab on a scene
-/forge decide physics rapier change a decision (with a reason)
-/forge add physics           add a capability to a generated project
-/forge review | test | audit | judge
-/forge teach culling         explanation at your level, on your code
-/forge level expert          stored once per user
-```
+One repository and one npm package hold every plugin, so the whole `@three.ez/*` npm scope stays free for libraries.
 
-## Layout
+| Level | Rule | Example |
+| --- | --- | --- |
+| Repository | `ai-plugins`, one plugin per folder | `plugins/forge/`, later `plugins/instanced-mesh/` |
+| npm | one package for everything: `@three.ez/ai-plugins` | never `@three.ez/forge` or `@three.ez/plugin` |
+| Marketplace | `three.ez` | `claude plugin marketplace add luigidenora/ai-plugins` |
+| Library plugin | the library's npm name without the scope | `instanced-mesh@three.ez` is the AI companion of `@three.ez/instanced-mesh` |
+| Cross-library plugin | a name no three.ez library uses or will use | `forge@three.ez` |
+| Plugin version | library plugins follow the library version they describe; cross-library plugins have their own semver | `instanced-mesh` 1.0.0-beta.1, `forge` 0.1.0 |
+| Release tag | `<plugin>--v<version>` (`claude plugin tag plugins/<name>`) | `forge--v0.1.0` |
 
-| Path | What |
-|---|---|
-| `skills/forge/SKILL.md` | The skill: principles, levels, commands, routing |
-| `skills/forge/catalog/decisions.json` | The single source of truth: profile fields, decisions, options, rules, pinned stack, budgets |
-| `skills/forge/catalog/engine.mjs` | Rule engine shared by the CLI, the lab and the generator |
-| `skills/forge/scripts/forge` | CLI: context, level, init, recommend, decide, lab, scaffold, check, hook |
-| `skills/forge/lab/` | The lab (Vite app) with five scenes |
-| `skills/forge/templates/` | Base project and modules (`files@<decision>=<option>` for variants) |
-| `skills/forge/reference/` | Playbooks per command, the code floor, topic references |
-| `agents/` | `forge-reviewer`, `forge-test-writer`, `forge-perf-auditor`, `forge-judge` |
-| `hooks/hooks.json` | SessionStart context, PostToolUse detector, Stop review reminder |
-| `evals/` | `claude plugin eval` cases |
+Plugin names are kebab-case (Claude Code refuses anything else), which is why the scope lives in the marketplace name: `forge@three.ez`. "ai" rather than "claude" because skills (SKILL.md) are portable to other agents.
+
+## Adding a plugin
+
+1. `plugins/<name>/.claude-plugin/plugin.json` with `name` following the standard above, `version`, `description`, `license`.
+2. Its skills, agents and hooks inside `plugins/<name>/`; a README and a LICENSE (marketplace installs copy only the plugin folder).
+3. An entry in `.claude-plugin/marketplace.json` with `"source": "./plugins/<name>"`.
+4. Tests under `plugins/<name>/skills/<skill>/scripts/test/*.test.mjs` (run by `npm test`) and eval cases under `plugins/<name>/evals/`.
+5. `npm run validate` and `npm test` must pass.
+
+A library plugin states the library version it targets and is updated with the library: an API change without a plugin update ships wrong guidance.
 
 ## Develop
 
 ```sh
-node --test skills/forge/scripts/test/        # CLI, engine, detector, generator
-claude plugin validate .
-claude plugin eval . --runs 1                      # runs Claude on your account: costs tokens
+npm test            # every plugin's node:test suites
+npm run validate    # marketplace manifest and every plugin
 ```
-
-The stack is pinned exactly in the catalog (three 0.186.1, because `@three.ez/instanced-mesh` 1.0.0-beta.1 requires three 0.186.x). Updating a version means updating `catalog/decisions.json` → `stack`, `lab/package.json` and its lockfile, then regenerating a project per module combination and running `npm run check` and `npm run test:browser` on each.
 
 ## License
 

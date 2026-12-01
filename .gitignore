@@ -1,5 +1,4 @@
 node_modules/
-skills/forge/lab/node_modules/
-evals/results/
+**/evals/results/
 .forge/
 *.log
