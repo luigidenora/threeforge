@@ -39,6 +39,11 @@ Plugin names are kebab-case (Claude Code refuses anything else), which is why th
 4. Tests under `plugins/<name>/skills/<skill>/scripts/test/*.test.mjs` (run by `npm test`) and eval cases under `plugins/<name>/evals/`.
 5. `npm run validate` and `npm test` must pass.
 
+## Tests, CI and evals
+
+- **CI** (`.github/workflows/ci.yml`, free, no model calls): unit tests, plugin manifests, the lab build, a real Construct bake of the shipped starter models, and five generated projects (`tools/ci/profiles.json`) through `npm run check`, the browser tests, the detector and `forge bake --check`. Run one profile locally with `npm run ci:scaffold -- instanced-lod`.
+- **AI evals** (local, never in CI): the same cases scored every night by opencode with a free model and by Claude Code on subscription quota nobody was using, each version compared with the previous one with a confidence interval. See [tools/evals/README.md](tools/evals/README.md).
+
 A library plugin states the library version it targets and is updated with the library: an API change without a plugin update ships wrong guidance.
 
 ## Develop

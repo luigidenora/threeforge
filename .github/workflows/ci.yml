@@ -1,0 +1,112 @@
+# Deterministic gates only: no model calls, no API keys, nothing billed. AI evals run locally on the
+# subscription (tools/evals/README.md). No schedule trigger: runs follow pushes, which arrive off-hours.
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: unit tests (node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22', '24']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: forge cache (bake toolchain, Construct)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/three.ez/forge
+          key: forge-${{ runner.os }}-${{ hashFiles('plugins/forge/skills/forge/bake/package-lock.json', 'plugins/forge/skills/forge/scripts/lib/construct.mjs') }}
+      - run: npm test
+      - name: eval statistics
+        run: node --test tools/evals/test/*.test.mjs
+
+  validate:
+    name: plugin manifests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      # The validator needs no login.
+      - run: npm install -g @anthropic-ai/claude-code
+      - run: npm run validate
+
+  lab:
+    name: lab build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: plugins/forge/skills/forge/lab
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --no-audit --no-fund
+      - run: npx vite build --outDir "$RUNNER_TEMP/lab-dist"
+
+  construct:
+    name: real Construct bake
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: forge cache (bake toolchain, Construct)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/three.ez/forge
+          key: forge-${{ runner.os }}-${{ hashFiles('plugins/forge/skills/forge/bake/package-lock.json', 'plugins/forge/skills/forge/scripts/lib/construct.mjs') }}
+      # The unit tests use a fake Construct; this is where the pinned one compiles the shipped starter models.
+      - name: starter models rebake to the shipped bytes
+        run: |
+          node plugins/forge/skills/forge/scripts/dev/bake-templates.mjs
+          git diff --exit-code -- 'plugins/forge/skills/forge/templates/**/*.glb'
+
+  scaffold:
+    name: generated project (${{ matrix.profile }})
+    runs-on: ubuntu-latest
+    needs: unit
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [procedural, batched-webgl, instanced-lod, object-lod, physics-bvh-post]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: forge cache (bake toolchain, Construct)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/three.ez/forge
+          key: forge-${{ runner.os }}-${{ hashFiles('plugins/forge/skills/forge/bake/package-lock.json', 'plugins/forge/skills/forge/scripts/lib/construct.mjs') }}
+      # Runners have no GPU: the browser tests run the WebGL2 fallback, which never certifies WebGPU.
+      - run: tools/ci/scaffold-gate.sh ${{ matrix.profile }}

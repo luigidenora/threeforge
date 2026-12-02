@@ -1,0 +1,252 @@
+#!/usr/bin/env node
+// Free evals of the harness with opencode and a free model: the same cases and graders as `claude plugin eval`,
+// each run in a bubblewrap sandbox with a fresh HOME that sees only the forge skill (your skills, keys and agent
+// configs are masked). A separate series: never pooled with the Claude results, because there are no hooks, no
+// plugin agents and a different model. Prompts go to opencode's free model providers.
+//
+//   node tools/evals/run-opencode.mjs [--candidate <rev>] [--reference <rev>] [--runs n] [--case <name>]
+//                                     [--ablation auto|none|with-without] [--guarded] [--dry-run]
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join, relative } from 'node:path';
+import { readCase } from './lib/cases.mjs';
+import { loadConfig } from './lib/config.mjs';
+import { grade, TOOL_ALIASES } from './lib/graders.mjs';
+import { inWindow, isQuotaError } from './lib/guards.mjs';
+import { listSeries, readRecord, saveRecord, seriesDir } from './lib/history.mjs';
+import { caseHash, FORMAT, listCases } from './lib/normalize.mjs';
+import { comparisonMarkdown } from './lib/report.mjs';
+import { pluginVersion, resolveArm } from './lib/worktree.mjs';
+
+function parseArgs(argv) {
+  const args = {};
+
+  for (let i = 0; i < argv.length; i++) {
+    const key = argv[i].replace(/^--/, '');
+    const next = argv[i + 1];
+
+    if (next === undefined || next.startsWith('--')) args[key] = true;
+    else {
+      args[key] = next;
+      i++;
+    }
+  }
+
+  return args;
+}
+
+const args = parseArgs(process.argv.slice(2));
+const config = loadConfig();
+const settings = config.opencode;
+const plugin = config.plugin;
+const HOME = homedir();
+const log = (m) => console.error(`[evals:opencode] ${m}`);
+
+if (args.guarded === true && !inWindow(new Date(), config.window)) {
+  log(`skipped: outside the night window ${config.window.start}-${config.window.end}`);
+  process.exit(0);
+}
+
+if (spawnSync('bwrap', ['--version']).status !== 0) {
+  log('bubblewrap (bwrap) is required: every run is sandboxed. Install it and retry.');
+  process.exit(1);
+}
+
+const opencodeVersion = spawnSync('opencode', ['--version'], { encoding: 'utf8' }).stdout.trim() || 'unknown';
+const key = { runner: 'opencode', plugin, cli: opencodeVersion.replace(/^opencode\s+/i, 'opencode '), model: settings.model };
+const cacheRoot = join(process.env.XDG_CACHE_HOME ?? join(HOME, '.cache'), 'three.ez', 'evals', 'opencode');
+const forgeCache = join(process.env.XDG_CACHE_HOME ?? join(HOME, '.cache'), 'three.ez', 'forge');
+// Your own agent setup, keys and credentials: hidden from every run.
+const MASKED = ['.claude', '.agents', '.config/opencode', '.local/share/opencode', '.ssh', '.gnupg', '.config/gh', '.aws', '.docker', '.kube', '.password-store'].map((p) => join(HOME, p)).filter((p) => existsSync(p));
+
+function sandboxed(runRoot, workDir, env, command) {
+  const bw = ['--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--tmpfs', '/tmp'];
+
+  for (const path of MASKED) {
+    const target = realpathSync(path);
+
+    if (statSync(target).isDirectory()) bw.push('--tmpfs', target);
+    else bw.push('--ro-bind', '/dev/null', target);
+  }
+
+  mkdirSync(forgeCache, { recursive: true });
+  bw.push('--bind', runRoot, runRoot, '--bind', forgeCache, forgeCache);
+  for (const name of ['XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'XDG_STATE_HOME', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GITHUB_TOKEN', 'GH_TOKEN']) bw.push('--unsetenv', name);
+  for (const [name, value] of Object.entries(env)) bw.push('--setenv', name, value);
+  bw.push('--setenv', 'THREE_EZ_FORGE_CACHE_DIR', forgeCache, '--chdir', workDir, '--die-with-parent', '--new-session', ...command);
+
+  return bw;
+}
+
+function parseEvents(stdout) {
+  const tools = [];
+  const trace = [];
+  let texts = [];
+  let error = null;
+
+  for (const line of stdout.split('\n')) {
+    if (line.trim() === '') continue;
+
+    let event;
+
+    try {
+      event = JSON.parse(line);
+    } catch {
+      continue;
+    }
+
+    const part = event.part ?? {};
+
+    if (event.type === 'tool_use' && typeof part.tool === 'string') {
+      const input = JSON.stringify(part.state?.input ?? {});
+
+      tools.push({ name: part.tool, alias: TOOL_ALIASES[part.tool] ?? part.tool, input });
+      trace.push(`${TOOL_ALIASES[part.tool] ?? part.tool} ${input}`);
+      if (typeof part.state?.output === 'string') trace.push(part.state.output.slice(0, 4000));
+      texts = [];
+    } else if (event.type === 'text' && typeof part.text === 'string') {
+      texts.push(part.text);
+      trace.push(part.text);
+    } else if (event.type === 'error' || part.reason === 'error') {
+      error = JSON.stringify(event.error ?? part.error ?? event).slice(0, 500);
+    }
+  }
+
+  return { tools, trace: trace.join('\n'), lastMessage: texts.join('\n'), error };
+}
+
+function createdFiles(workDir) {
+  const files = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+
+      if (relative(workDir, full) === '.claude') continue;
+      if (entry.isDirectory()) walk(full);
+      else files.push(relative(workDir, full));
+    }
+  };
+
+  walk(workDir);
+
+  return files.sort();
+}
+
+function judgeWith(runRoot) {
+  return async (criteria, output) => {
+    const work = join(runRoot, 'judge');
+
+    mkdirSync(work, { recursive: true });
+
+    const prompt = `You grade an AI agent's output against one criterion.\n\nCriterion:\n${criteria}\n\nAgent output:\n${output.slice(0, 20000)}\n\nRespond with exactly one word: PASS or FAIL.`;
+    const r = spawnSync('bwrap', sandboxed(runRoot, work, { HOME: join(runRoot, 'judge-home') }, ['opencode', 'run', '--standalone', '-m', settings.judgeModel, '--format', 'json', prompt]), { encoding: 'utf8', timeout: 180000 });
+    const text = parseEvents(r.stdout ?? '').lastMessage.trim().toUpperCase();
+
+    return { ok: /^(PASS|FAIL)\b/.test(text), passed: text.startsWith('PASS'), text: text.slice(0, 80) || 'no verdict' };
+  };
+}
+
+async function runCase(theCase, skillDir, arm, index, sha) {
+  const runRoot = join(cacheRoot, sha.slice(0, 12), theCase.name, `${arm}-${index}`);
+  const workDir = join(runRoot, 'work');
+  const home = join(runRoot, 'home');
+
+  rmSync(runRoot, { recursive: true, force: true });
+  mkdirSync(workDir, { recursive: true });
+  mkdirSync(home, { recursive: true });
+
+  const env = { HOME: home, THREE_EZ_FORGE_CONFIG_DIR: join(home, '.config', 'three.ez', 'forge') };
+
+  if (arm === 'plugin') {
+    mkdirSync(join(workDir, '.claude', 'skills'), { recursive: true });
+    symlinkSync(skillDir, join(workDir, '.claude', 'skills', 'forge'));
+    env.CLAUDE_SKILL_DIR = skillDir;
+  }
+
+  const timeout = (theCase.timeoutSeconds ?? settings.timeoutSeconds) * 1000;
+  const started = Date.now();
+  const r = spawnSync('bwrap', sandboxed(runRoot, workDir, env, ['opencode', 'run', '--standalone', '--auto', '-m', settings.model, '--format', 'json', theCase.prompt]), { encoding: 'utf8', timeout, maxBuffer: 64 * 1024 * 1024 });
+  const events = parseEvents(r.stdout ?? '');
+  const files = createdFiles(workDir);
+  const timedOut = r.error?.code === 'ETIMEDOUT';
+  const failure = timedOut ? 'timeout' : r.status !== 0 ? `opencode exited ${r.status}: ${(r.stderr ?? '').slice(-300)}` : events.error;
+  const run = { lastMessage: events.lastMessage, trace: events.trace, files, tools: events.tools };
+  const graders = [];
+
+  writeFileSync(join(runRoot, 'events.jsonl'), r.stdout ?? '');
+
+  if (failure === null || failure === undefined) {
+    const judge = judgeWith(runRoot);
+
+    for (const g of theCase.graders) graders.push(await grade(g, run, { judge }));
+  }
+
+  const counted = graders.filter((g) => g.counted !== false);
+  const total = counted.reduce((s, g) => s + g.weight, 0);
+  const score = total > 0 ? counted.reduce((s, g) => s + (g.passed ? g.weight : 0), 0) / total : null;
+
+  return { score, valid: (failure === null || failure === undefined) && score !== null, error: failure ?? null, seconds: Math.round((Date.now() - started) / 1000), graders: graders.map(({ name, passed, counted: c }) => ({ name, passed, counted: c !== false })) };
+}
+
+const candidateArm = resolveArm(typeof args.candidate === 'string' ? args.candidate : 'HEAD');
+const candidate = candidateArm.sha;
+const series = listSeries(config.historyDir, key);
+const lastOther = [...series].reverse().find((r) => r.commit !== candidate && !r.commit.endsWith('-dirty'));
+const referenceArm = typeof args.reference === 'string' ? resolveArm(args.reference) : lastOther === undefined ? null : resolveArm(lastOther.commit);
+const reference = referenceArm?.sha ?? null;
+const ablation = args.ablation === 'none' || args.ablation === 'with-without' ? args.ablation : series.some((r) => r.baseline !== undefined) ? 'none' : 'with-without';
+const runs = typeof args.runs === 'string' ? Number(args.runs) : settings.runs;
+
+log(`${key.cli}, model ${settings.model}; candidate ${candidate.slice(0, 10)}${reference === null ? '' : `, reference ${reference.slice(0, 10)}`}; ${runs} run(s) per case; ablation ${ablation}`);
+
+if (args['dry-run'] === true) process.exit(0);
+
+let quota = false;
+
+for (const { sha, dir, date } of [candidateArm, ...(referenceArm !== null && reference !== candidate ? [referenceArm] : [])]) {
+  if (quota) break;
+
+  const pluginDir = join(dir, 'plugins', plugin);
+  const skillDir = join(pluginDir, 'skills', plugin);
+  const caseDirs = listCases(join(pluginDir, 'evals'));
+  const record = { format: FORMAT, ...key, commit: sha, commitDate: date, pluginVersion: pluginVersion(pluginDir), judgeModel: settings.judgeModel, startedAt: new Date().toISOString(), costUsd: 0, sessions: 1, cases: {} };
+  const arms = sha === candidate && ablation === 'with-without' ? ['plugin', 'baseline'] : ['plugin'];
+
+  for (const [name, caseDir] of Object.entries(caseDirs)) {
+    if (typeof args.case === 'string' && name !== args.case) continue;
+
+    const theCase = readCase(caseDir, name);
+    const hash = caseHash(caseDir);
+
+    for (const arm of arms) {
+      const results = [];
+
+      for (let i = 0; i < runs && !quota; i++) {
+        const result = await runCase(theCase, skillDir, arm, i, sha);
+
+        log(`${sha.slice(0, 8)} ${name} ${arm} #${i + 1}: ${result.valid ? `score ${result.score.toFixed(2)}` : `invalid (${result.error})`} in ${result.seconds}s`);
+        results.push(result);
+        if (!result.valid && isQuotaError(result.error)) quota = true;
+      }
+
+      if (arm === 'plugin') record.cases[name] = { hash, runs: results };
+      else (record.baseline ??= {})[name] = { hash, runs: results };
+    }
+  }
+
+  saveRecord(config.historyDir, record);
+}
+
+const latest = readRecord(config.historyDir, { ...key, commit: candidate });
+
+if (latest !== null) {
+  const report = comparisonMarkdown(reference === null ? null : readRecord(config.historyDir, { ...key, commit: reference }), latest, { title: `forge evals (opencode, free): ${candidate.slice(0, 10)}${candidate.endsWith('-dirty') ? ' (uncommitted)' : ''}` });
+  const reports = join(seriesDir(config.historyDir, key), 'reports');
+
+  mkdirSync(reports, { recursive: true });
+  writeFileSync(join(reports, `${candidate.slice(0, 10)}.md`), report);
+  console.log(report);
+}
+
+if (quota) log('stopped at a rate limit of the free provider; the saved runs count, the next window continues.');

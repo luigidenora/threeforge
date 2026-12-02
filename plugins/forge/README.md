@@ -68,6 +68,7 @@ Requires Node.js >= 22 and npm. The lab and the bake toolchain install their pin
 | `skills/forge/reference/` | Playbooks per command, the code floor, topic references |
 | `agents/` | `forge-reviewer`, `forge-test-writer`, `forge-perf-auditor`, `forge-judge` |
 | `hooks/hooks.json` | SessionStart context, PostToolUse detector, Stop bake request and review reminder |
+| `evals/` | Eval cases scored by `claude plugin eval` and by the free opencode series ([tools/evals](../../tools/evals/README.md)) |
 | `evals/` | `claude plugin eval` cases |
 
 ## Develop

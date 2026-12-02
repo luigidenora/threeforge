@@ -19,7 +19,7 @@ Core principles:
 
 1. Run `"${CLAUDE_SKILL_DIR}/scripts/forge" context` once per session (`${CLAUDE_SKILL_DIR}` is the directory holding this SKILL.md; keep cwd at the user's project). It prints the user level, the project blueprint and directives. Every `forge <verb>` below means `"${CLAUDE_SKILL_DIR}/scripts/forge" <verb>`. Node >= 22 is required; if it is missing, say so and continue from the reference files by hand.
 2. Act on the directives:
-   - `LEVEL_UNSET`: ask the level once (see Levels) and store it with `forge level <level>`. Never ask again in later sessions.
+   - `LEVEL_UNSET`: if the request states the user's level ("I'm an expert", "I'm fluent with three.js", "new to 3D"), store it with `forge level <level>` without asking; otherwise ask once (see Levels) and store it. Never ask again in later sessions.
    - `NO_BLUEPRINT`: a new project starts with `new`; questions about an existing three.js codebase without a blueprint start with `new` in adopt mode ([reference/new.md](reference/new.md#adopting-an-existing-project)).
    - `UNDECIDED`, `CONFLICT`: surface them before generating or reviewing.
    - `BAKE_PENDING`: model sources changed since their last bake (or were never baked); run `forge bake` once the work on them is done, before any preview, test, audit or review ([reference/models.md](reference/models.md#when-to-bake)).

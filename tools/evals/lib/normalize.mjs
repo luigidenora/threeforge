@@ -1,0 +1,108 @@
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+
+/**
+ * One record per (runner, commit, CLI, model) holding every run of every case, in a shape both runners write:
+ *   { format, runner, plugin, commit, pluginVersion, cli, model, judgeModel, startedAt, costUsd, sessions,
+ *     cases: { name: { hash, runs: [{ score, valid, error }] } }, baseline?: { same shape as cases } }
+ */
+export const FORMAT = 'three.ez-eval/1';
+
+/** Content hash of an eval case (prompt and graders): a changed case is never compared with its old self. */
+export function caseHash(caseDir) {
+  const hash = createHash('sha256');
+  const files = [];
+  const walk = (dir, prefix) => {
+    for (const entry of readdirSync(dir).sort()) {
+      const full = join(dir, entry);
+
+      if (statSync(full).isDirectory()) walk(full, `${prefix}${entry}/`);
+      else files.push([`${prefix}${entry}`, full]);
+    }
+  };
+
+  walk(caseDir, '');
+  for (const [rel, full] of files) hash.update(`${rel}\n`).update(readFileSync(full)).update('\n');
+
+  return hash.digest('hex').slice(0, 16);
+}
+
+/** Case directories of a suite: every folder holding prompt.md or case.yaml. */
+export function listCases(evalDir) {
+  const cases = {};
+
+  if (!existsSync(evalDir)) return cases;
+
+  for (const entry of readdirSync(evalDir).sort()) {
+    const dir = join(evalDir, entry);
+
+    if (entry === 'results' || !statSync(dir).isDirectory()) continue;
+    if (existsSync(join(dir, 'prompt.md')) || existsSync(join(dir, 'case.yaml'))) cases[entry] = dir;
+  }
+
+  return cases;
+}
+
+function num(...values) {
+  for (const v of values) if (typeof v === 'number' && Number.isFinite(v)) return v;
+
+  return null;
+}
+
+/** Score of one run: the runner's own score, else the weighted share of graders passed. */
+function runScore(run) {
+  const graders = (run.graders ?? []).filter((g) => g.counted !== false && g.display_only !== true && g.displayOnly !== true);
+
+  if (graders.length > 0) {
+    let total = 0;
+    let passed = 0;
+
+    for (const g of graders) {
+      const weight = num(g.weight) ?? 1;
+
+      total += weight;
+      if (g.passed === true) passed += weight;
+    }
+
+    if (total > 0) return passed / total;
+  }
+
+  return num(run.score);
+}
+
+function normalizeRun(run) {
+  const error = run.error ?? null;
+  const skipped = run.skippedPaidGraders === true || run.skipped_paid_graders === true;
+
+  // An errored run, or one whose paid graders were skipped at the cost ceiling, says nothing about the harness.
+  return { score: runScore(run), valid: error === null && !skipped, error: error ?? (skipped ? 'paid graders skipped (cost ceiling)' : null), costUsd: num(run.cost_usd, run.costUsd) ?? 0 };
+}
+
+/**
+ * Reads `claude plugin eval --json` output (aggregate-result.json) tolerantly: cases[] with runs[] (plugin arm) and
+ * runs_without[] (no-plugin arm). `hashes` maps case name → caseHash.
+ */
+export function fromClaudeEval(aggregate, { hashes = {}, meta = {} } = {}) {
+  const record = { format: FORMAT, runner: 'claude-plugin-eval', ...meta, cli: meta.cli ?? aggregate.claude_version ?? null, startedAt: meta.startedAt ?? aggregate.started_at ?? null, costUsd: num(aggregate.cost_usd, aggregate.costUsd) ?? 0, sessions: 1, partial: aggregate.partial === true ? aggregate.partial_reason ?? 'partial' : null, cases: {} };
+  let baseline = null;
+
+  for (const report of aggregate.cases ?? []) {
+    const name = report.name ?? report.case ?? report.id;
+
+    if (typeof name !== 'string') continue;
+
+    const runs = (report.runs ?? []).map(normalizeRun);
+
+    record.cases[name] = { hash: hashes[name] ?? null, runs };
+
+    if (Array.isArray(report.runs_without) && report.runs_without.length > 0) {
+      baseline ??= {};
+      baseline[name] = { hash: hashes[name] ?? null, runs: report.runs_without.map(normalizeRun) };
+    }
+  }
+
+  if (baseline !== null) record.baseline = baseline;
+
+  return record;
+}

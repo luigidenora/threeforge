@@ -1,0 +1,28 @@
+{
+  "plugin": "forge",
+  "branch": "main",
+  "historyDir": "~/.local/share/three.ez/evals",
+  "window": {
+    "start": "02:00",
+    "end": "07:00"
+  },
+  "targetMde": 0.1,
+  "claude": {
+    "model": "claude-sonnet-5-5",
+    "judgeModel": "claude-haiku-5-5",
+    "runs": 3,
+    "nightlyMaxCostUsd": 5,
+    "weeklyMaxCostUsd": 20,
+    "allowTools": [
+      "Bash",
+      "Write",
+      "Edit"
+    ]
+  },
+  "opencode": {
+    "model": "opencode/deepseek-v4.1-flash-free",
+    "judgeModel": "opencode/deepseek-v4.1-flash-free",
+    "runs": 5,
+    "timeoutSeconds": 900
+  }
+}

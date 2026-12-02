@@ -1,0 +1,27 @@
+{
+  "procedural": {
+    "about": "Code-only scene: no models, no LOD (assets: procedural).",
+    "answers": { "copies": 0, "assets": "procedural" },
+    "decide": { "assets": "procedural" }
+  },
+  "batched-webgl": {
+    "about": "Many distinct props through BatchedMesh on the WebGL backend.",
+    "answers": { "copies": 3000, "uniqueGeometries": 12 },
+    "decide": { "repetition": "batched-mesh", "renderer": "webgl", "culling": "object" }
+  },
+  "instanced-lod": {
+    "about": "A wide field of a baked model with baked LOD levels (InstancedMesh2).",
+    "answers": { "copies": 50000, "worldScale": "wide", "trianglesPerObject": 5000 },
+    "decide": { "lod": "instanced-lod" }
+  },
+  "object-lod": {
+    "about": "A few heavy hero models switching baked levels with THREE.LOD.",
+    "answers": { "copies": 0, "heroObjects": 2, "trianglesPerObject": 30000 },
+    "decide": {}
+  },
+  "physics-bvh-post": {
+    "about": "Rapier, BVH queries and bloom on top of an instanced field.",
+    "answers": { "copies": 20000, "worldScale": "wide", "trianglesPerObject": 4000, "needs": ["stacking"], "look": "bloom" },
+    "decide": {}
+  }
+}
