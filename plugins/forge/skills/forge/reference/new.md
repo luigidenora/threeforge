@@ -33,7 +33,8 @@ When the user is expert, or gave a description with the command, parse the descr
 | "doors", "ragdoll", "chains" | `needs` += joints |
 | "car", "racing" | `needs` += vehicles |
 | "replays", "multiplayer lockstep" | `needs` += determinism |
-| "models from Blender", "glTF", "scanned" | `assets` = gltf |
+| "models from Blender", "glTF", "scanned", any object with an identity | `assets` = gltf (the default: models are files) |
+| "only primitives", "code-only", "debug scene" | `assets` = procedural |
 | "our GLSL shaders", "existing EffectComposer chain" | `legacyShaders` = true |
 | "VR", "AR", "Quest" | `xr` = true |
 | "glow", "neon", "bloom" | `look` = bloom |
@@ -59,7 +60,7 @@ AskUserQuestion takes at most 4 questions with 4 options each; "Other" is always
 
 **Round 3: interaction and look** (multiSelect for question 1)
 1. Interaction (multiSelect): select with the pointer / snap or walk on terrain / bodies that collide and bounce / stacking, joints or vehicles. Expand the last into the specific needs with a follow-up only if selected.
-2. Geometry source: built in code / models from Blender or other tools (glTF).
+2. Models: made with Construct by the agent or brought as glTF files (the default), or none at all (a code-only scene of ground and debug shapes).
 3. Constraints (multiSelect): existing GLSL or EffectComposer code to keep / WebXR required / none.
 4. Look: clean / glow (bloom).
 

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { dirname, extname, isAbsolute, join, relative, sep } from 'node:path';
+import { modelStatus } from './bake.mjs';
 import { evaluate } from './blueprint.mjs';
 import { detectSource, formatFindings, projectHasPrepare, SKIPPED_DIRS, SOURCE_EXTENSIONS } from './detect.mjs';
 import { findProjectRoot } from './paths.mjs';
@@ -99,7 +100,11 @@ function onStop(input) {
   if (root === null) return;
 
   const evaluation = evaluate(root);
-  const mode = evaluation?.blueprint.automation?.reviewOnStop ?? 'remind';
+
+  if (evaluation === null) return;
+  if (onStopBake(root, evaluation)) return;
+
+  const mode = evaluation.blueprint.automation?.reviewOnStop ?? 'remind';
   const state = readState(root);
 
   if (mode === 'off' || state.dirty.length === 0) return;
@@ -122,4 +127,46 @@ function onStop(input) {
   }
 
   emit({ systemMessage: `forge: ${state.dirty.length} file(s) changed since the last review (${list}). Run /forge review when you are ready.` });
+}
+
+/**
+ * Models changed since their last bake: ask once per set of stale models, at the end of a turn, so the scene is
+ * baked when the work on it is done rather than at every edit. Only hashes are compared here: no Construct, no Python.
+ */
+function onStopBake(root, evaluation) {
+  const mode = evaluation.blueprint.automation?.bakeOnStop ?? 'block';
+
+  if (mode === 'off') return false;
+
+  let stale;
+
+  try {
+    stale = modelStatus(root, evaluation.picks).filter((m) => m.state !== 'fresh');
+  } catch {
+    return false;
+  }
+
+  if (stale.length === 0) return false;
+
+  const state = readState(root);
+  const key = stale.map((m) => `${m.id}:${m.state}`).sort().join('|');
+
+  if (state.bakeRemindedFor === key) return false;
+  state.bakeRemindedFor = key;
+  writeState(root, state);
+
+  const list = stale.map((m) => m.id).join(', ');
+
+  if (mode === 'block') {
+    emit({
+      decision: 'block',
+      reason: `forge: ${stale.length} model(s) changed since their last bake or were never baked (${list}). If you are done editing them, run "forge bake" now: it checks each scene with Construct and rebakes only these into public/models/. If a check fails, fix the scene or tell the user what is open. If you are still in the middle of authoring, say so and stop.`
+    });
+
+    return true;
+  }
+
+  emit({ systemMessage: `forge: model(s) to bake: ${list}. Run forge bake when they are ready.` });
+
+  return true;
 }

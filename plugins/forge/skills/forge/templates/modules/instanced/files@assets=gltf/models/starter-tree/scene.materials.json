@@ -1,0 +1,20 @@
+{
+  "materials": [
+    {
+      "parts": "trunk",
+      "name": "bark",
+      "color": "#5a4632",
+      "finish": "wood"
+    },
+    {
+      "parts": [
+        "crown",
+        "leader"
+      ],
+      "name": "needles",
+      "color": "#4f7a3a",
+      "finish": "plastic",
+      "roughness": 0.85
+    }
+  ]
+}

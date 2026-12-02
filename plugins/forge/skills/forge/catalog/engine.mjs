@@ -169,6 +169,10 @@ export function conflicts(picks) {
     problems.push({ en: 'Per-instance culling needs InstancedMesh2 as the repetition strategy.', it: 'Il culling per istanza richiede InstancedMesh2 come strategia per gli oggetti ripetuti.' });
   }
 
+  if (picks.lod !== undefined && picks.lod !== 'none' && picks.assets === 'procedural') {
+    problems.push({ en: 'LOD levels are baked into model files: LOD needs model files (assets: gltf).', it: 'I livelli LOD si bakeano nei file dei modelli: il LOD richiede file di modello (assets: gltf).' });
+  }
+
   if (picks.lod === 'instanced-lod' && picks.repetition !== 'instanced-mesh2') {
     problems.push({ en: 'Instanced LOD needs InstancedMesh2 as the repetition strategy.', it: 'Il LOD istanziato richiede InstancedMesh2 come strategia per gli oggetti ripetuti.' });
   }

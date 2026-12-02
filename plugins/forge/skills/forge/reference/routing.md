@@ -10,6 +10,7 @@ Reason over the directives:
 - `CONFLICT` → `/forge decide` naming the conflicting pair.
 - `NOT_SCAFFOLDED` with all decisions recorded → `/forge scaffold`.
 - `EXISTING_CODE_UNSCAFFOLDED` → `/forge scaffold --only-new` to add the missing structure without touching their files.
+- `BAKE_PENDING` → `/forge bake` naming the stale models (it rebakes only those).
 - `REVIEW_PENDING` → `/forge review` naming how many files wait.
 - Scaffolded, nothing pending → `/forge audit` (measure against budgets) or `/forge judge` before a release; for guided users, `/forge teach <topic>` on the decision they changed last.
 
@@ -17,4 +18,4 @@ At guided level, add one sentence on what the lab is and why it helps. At expert
 
 ## Workflow questions
 
-"How does forge work?", "what is the order?": explain the loop in four lines: profile → decisions (catalog rules, lab evidence) → scaffold → review/test/audit/judge, with `forge.json` and `docs/decisions/` as the contract. Execute nothing unless asked.
+"How does forge work?", "what is the order?": explain the loop in five lines: profile → decisions (catalog rules, lab evidence) → scaffold → models (Construct sources baked to glb, only what changed) → review/test/audit/judge, with `forge.json`, `docs/decisions/` and the baked files as the contract. Execute nothing unless asked.

@@ -15,7 +15,8 @@ The generator is deterministic: the same `forge.json` and plugin version produce
 | `src/core/app.ts`, `loop.ts`, `system.ts`, `dispose-bag.ts` | App with ordered systems, fixed-step loop, lifecycle |
 | `src/systems/*.ts` | One system per concern: world, controls, stats, plus the modules chosen (instanced field, batched props, hero LOD, picking, physics, post) |
 | `src/systems/index.ts` | Generated registry in run order |
-| `src/config.ts` | Typed numbers from the profile: counts (demo sized to the budget), budgets, culling strategy, LOD ratios |
+| `src/config.ts` | Typed numbers from the profile: counts (demo sized to the budget), budgets, culling strategy, the models each system loads, LOD distances |
+| `models/`, `public/models/` | With model files (`assets: gltf`): the starter Construct models (`starter-tree` for the instanced field, `starter-hero` for object LOD) and their baked glb, fresh for the picked decisions. Replace them with the project's own models ([models.md](models.md)) |
 | `tests/unit/*`, `tests/browser/smoke.test.ts` | Unit tests with independent references; a browser test that boots the real app and enforces the budgets |
 | `docs/decisions/NNNN-*.md` | One ADR per decision, with the deciding rule, the user's note and the lab evidence |
 | `AGENTS.md` (+ `CLAUDE.md` → `@AGENTS.md`) | Rules for agents and contributors, decisions, module notes |

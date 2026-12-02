@@ -68,9 +68,15 @@ test('scaffold refuses a non-empty directory, then generates a coherent project'
   const index = readFileSync(join(dir, 'src/systems/index.ts'), 'utf8');
   const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
 
+  const config = readFileSync(join(dir, 'src/config.ts'), 'utf8');
+
   assert.equal(ok.code, 0, ok.err);
-  assert.match(index, /InstancedFieldLodSystem/);
-  assert.doesNotMatch(index, /new InstancedFieldSystem/);
+  // Instanced LOD: one field system reading the levels baked into the model file, nothing simplified at load.
+  assert.match(index, /new InstancedFieldSystem/);
+  assert.match(config, /models: \{ field: 'starter-tree' \}/);
+  assert.match(config, /lodDistances: \[\d+, \d+, \d+\]/);
+  assert.equal(pkg.dependencies['@three.ez/simplify-geometry'], undefined, 'levels are baked, so the app does not ship the simplifier');
+  assert.doesNotMatch(readFileSync(join(dir, 'src/systems/instanced-field.ts'), 'utf8'), /simplify/);
   assert.match(index, /PhysicsSystem[\s\S]*PostSystem[\s\S]*StatsSystem/);
   assert.equal(pkg.dependencies.three, '0.186.1');
   assert.ok(pkg.dependencies['@dimforge/rapier3d-compat']);
@@ -147,11 +153,12 @@ test('nextStep follows the routing order and labSnapshot mirrors it', async () =
 
   assert.equal(none.command, '/forge new');
 
-  const base = { undecided: [], conflicts: [], scaffolded: false, hasPackageJson: false, dirty: [] };
+  const base = { undecided: [], conflicts: [], scaffolded: false, hasPackageJson: false, dirty: [], models: { total: 0, stale: [], invalid: [] } };
 
   assert.match(nextStep({ project: { ...base, undecided: ['repetition'] } }).command, /^\/forge explore instancing$/);
   assert.equal(nextStep({ project: base }).command, '/forge scaffold');
   assert.equal(nextStep({ project: { ...base, hasPackageJson: true } }).command, '/forge scaffold --only-new');
+  assert.equal(nextStep({ project: { ...base, scaffolded: true, models: { total: 1, stale: ['tree'], invalid: [] }, dirty: ['a.ts'] } }).command, '/forge bake');
   assert.equal(nextStep({ project: { ...base, scaffolded: true, dirty: ['a.ts'] } }).command, '/forge review');
   assert.equal(nextStep({ project: { ...base, scaffolded: true } }).command, '/forge audit');
   assert.equal(labSnapshot(mkdtempSync(join(tmpdir(), 'forge-empty-'))).connected, false);

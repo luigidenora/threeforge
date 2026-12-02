@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { checksFor, conflicts, decisionById, modulesFor, optionById, recommend, text } from '../../catalog/engine.mjs';
+import { readBakedInfoFromBuffer } from './bake.mjs';
 import { acceptRecommendations, readBlueprint, writeBlueprint } from './blueprint.mjs';
 import { loadCatalog, pluginVersion, TEMPLATES_DIR } from './paths.mjs';
 
@@ -17,6 +18,24 @@ const DEV_DEPENDENCIES = [
   '@types/three', 'typescript', 'vite', 'vitest', '@vitest/browser-playwright', '@vitest/coverage-v8', 'playwright',
   'eslint', '@eslint/js', 'typescript-eslint', '@stylistic/eslint-plugin', '@types/node'
 ];
+
+const TEXT_FILE = /\.(?:ts|tsx|js|mjs|cjs|json|md|html|css|txt|yml|yaml)$|(?:^|\/)_?gitignore$/;
+
+/** Template files: text gets the project name filled in, binaries (baked models) are copied byte for byte. */
+function templateContent(file, name) {
+  return TEXT_FILE.test(file) ? readFileSync(file, 'utf8').replaceAll('{{name}}', name) : readFileSync(file);
+}
+
+/** The models the generated systems load, by role. */
+function modelsFor(picks, moduleIds) {
+  const models = {};
+
+  if (picks.assets !== 'gltf') return models;
+  if (moduleIds.includes('instanced')) models.field = 'starter-tree';
+  if (picks.lod === 'object-lod') models.hero = 'starter-hero';
+
+  return models;
+}
 
 function walk(dir) {
   const out = [];
@@ -43,7 +62,10 @@ function readModule(id) {
 function moduleFileRoots(module, picks) {
   const roots = [];
 
-  for (const entry of readdirSync(module.dir)) {
+  // `files` first, then the variants in a stable order: a variant's file replaces the plain one.
+  const entries = readdirSync(module.dir).sort((a, b) => (a === 'files' ? -1 : b === 'files' ? 1 : a.localeCompare(b)));
+
+  for (const entry of entries) {
     if (entry === 'files') roots.push(join(module.dir, entry));
 
     const m = /^files@([\w-]+)=([\w-]+)$/.exec(entry);
@@ -80,7 +102,7 @@ function worldSize(profile) {
 
 const CULLING = { none: 'none', object: 'object', 'instanced-linear': 'linear', 'instanced-bvh': 'bvh' };
 
-function configSource(name, profile, picks, modules, budget) {
+function configSource(name, profile, picks, modules, budget, models, modelTriangles) {
   const size = worldSize(profile);
   const types = [
     "export type CullingStrategy = 'none' | 'object' | 'linear' | 'bvh';",
@@ -98,12 +120,24 @@ function configSource(name, profile, picks, modules, budget) {
     `  world: { size: ${size} },`
   ];
 
-  if (modules.includes('instanced')) {
-    const count = demoCount(profile.copies, 10000, DEMO_TRIANGLES.instanced, budget);
+  const lodDistances = [Math.round(size * 0.05), Math.round(size * 0.15), Math.round(size * 0.35)];
 
-    types.push('  /** Demo population, sized to fit the triangle budget unculled: replace with your content. */');
-    types.push('  readonly instancing: { readonly count: number; readonly culling: CullingStrategy; readonly dynamicShare: number };');
-    values.push(`  instancing: { count: ${count}, culling: '${CULLING[picks.culling] ?? 'linear'}', dynamicShare: ${profile.dynamicShare} },`);
+  if (modules.includes('assets')) {
+    const keys = Object.keys(models);
+
+    types.push('  /** Baked models (public/models/<id>.glb, from models/<id>/ by forge bake) each system loads. */');
+    types.push(keys.length > 0 ? `  readonly models: { ${keys.map((k) => `readonly ${k}: string`).join('; ')} };` : '  readonly models: Readonly<Record<string, never>>;');
+    values.push(keys.length > 0 ? `  models: { ${Object.entries(models).map(([k, v]) => `${k}: '${v}'`).join(', ')} },` : '  models: {},');
+  }
+
+  if (modules.includes('instanced')) {
+    const trianglesEach = models.field === undefined ? DEMO_TRIANGLES.instanced : modelTriangles.field ?? DEMO_TRIANGLES.instanced;
+    const count = demoCount(profile.copies, 10000, trianglesEach, budget);
+    const distances = models.field !== undefined && picks.lod === 'instanced-lod' ? lodDistances : [];
+
+    types.push('  /** Demo population, sized to fit the triangle budget unculled: replace with your content. lodDistances: from where each baked LOD level shows. */');
+    types.push('  readonly instancing: { readonly count: number; readonly culling: CullingStrategy; readonly dynamicShare: number; readonly lodDistances: readonly number[] };');
+    values.push(`  instancing: { count: ${count}, culling: '${CULLING[picks.culling] ?? 'linear'}', dynamicShare: ${profile.dynamicShare}, lodDistances: [${distances.join(', ')}] },`);
   }
 
   if (modules.includes('batched')) {
@@ -117,8 +151,9 @@ function configSource(name, profile, picks, modules, budget) {
   }
 
   if (modules.includes('lod')) {
-    types.push('  readonly lod: { readonly ratios: readonly number[]; readonly distances: readonly number[] };');
-    values.push(`  lod: { ratios: [0.25, 0.06, 0.015], distances: [${Math.round(size * 0.05)}, ${Math.round(size * 0.15)}, ${Math.round(size * 0.35)}] },`);
+    types.push('  /** From where each baked LOD level shows. The levels themselves are baked into the model file (bake.json "lod" ratios). */');
+    types.push('  readonly lod: { readonly distances: readonly number[] };');
+    values.push(`  lod: { distances: [${lodDistances.join(', ')}] },`);
   }
 
   if (modules.includes('physics')) {
@@ -395,7 +430,7 @@ export function scaffold(dir, { dryRun = false, force = false, onlyNew = false }
   for (const file of walk(join(TEMPLATES_DIR, 'base'))) {
     const rel = relative(join(TEMPLATES_DIR, 'base'), file).replace(/(^|\/)_gitignore$/, '$1.gitignore');
 
-    files.set(rel, readFileSync(file, 'utf8').replaceAll('{{name}}', name));
+    files.set(rel, templateContent(file, name));
   }
 
   let systems = [...BASE_SYSTEMS];
@@ -403,7 +438,7 @@ export function scaffold(dir, { dryRun = false, force = false, onlyNew = false }
 
   for (const module of modules) {
     for (const fileRoot of moduleFileRoots(module, evaluation.picks)) {
-      for (const file of walk(fileRoot)) files.set(relative(fileRoot, file), readFileSync(file, 'utf8').replaceAll('{{name}}', name));
+      for (const file of walk(fileRoot)) files.set(relative(fileRoot, file), templateContent(file, name));
     }
 
     for (const s of module.systems) {
@@ -416,7 +451,17 @@ export function scaffold(dir, { dryRun = false, force = false, onlyNew = false }
   }
 
   files.set('package.json', packageSource(name, catalog.stack, modules, scripts));
-  files.set('src/config.ts', configSource(name, evaluation.profile, evaluation.picks, moduleIds, budget));
+  const models = modelsFor(evaluation.picks, moduleIds);
+  const modelTriangles = {};
+
+  for (const [role, id] of Object.entries(models)) {
+    const baked = files.get(`public/models/${id}.glb`);
+
+    if (!Buffer.isBuffer(baked)) throw new Error(`Template is missing the baked starter model public/models/${id}.glb.`);
+    modelTriangles[role] = readBakedInfoFromBuffer(baked)?.levels?.[0]?.triangles ?? null;
+  }
+
+  files.set('src/config.ts', configSource(name, evaluation.profile, evaluation.picks, moduleIds, budget, models, modelTriangles));
   files.set('src/systems/index.ts', systemsSource(systems));
   files.set('AGENTS.md', agentsSource(name, catalog, evaluation, blueprint, modules));
   // A README the user wrote before scaffolding is theirs; one we generated earlier is ours to update.
@@ -476,7 +521,7 @@ function previousManifest(blueprint) {
 function hashOnDisk(root, rel) {
   const target = join(root, rel);
 
-  return existsSync(target) ? hash(readFileSync(target, 'utf8')) : null;
+  return existsSync(target) ? hash(readFileSync(target)) : null;
 }
 
 /**

@@ -1,0 +1,31 @@
+{
+  "materials": [
+    {
+      "parts": [
+        "plinth",
+        "abacus"
+      ],
+      "name": "limestone",
+      "color": "#cfc6b4",
+      "finish": "plastic",
+      "roughness": 0.8
+    },
+    {
+      "parts": [
+        "shaft",
+        "base-torus",
+        "capital-torus"
+      ],
+      "name": "marble",
+      "color": "#e4e0d8",
+      "finish": "plastic",
+      "roughness": 0.35
+    },
+    {
+      "parts": "urn",
+      "name": "bronze",
+      "color": "#8a6a3c",
+      "finish": "brushed"
+    }
+  ]
+}

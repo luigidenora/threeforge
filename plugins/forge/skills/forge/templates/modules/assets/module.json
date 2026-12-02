@@ -5,6 +5,8 @@
   "systems": [],
   "scripts": { "postinstall": "node scripts/copy-decoders.mjs" },
   "agents": [
-    "Assets: one shared `Assets` pipeline (src/core/assets.ts): GLTFLoader + Meshopt + KTX2. Create it once after the renderer, never per load. Register every loaded geometry, material and texture in `app.disposables` or dispose them when the model leaves the scene. Ship compressed assets (gltf-transform, meshopt + ktx2)."
+    "Models are files. A model's source lives in `models/<id>/`: a Construct scene (`scene.json`, `scene.materials.json`, `bake.json`) written by following the forge skill's models reference, or a `source.glb` from an editor. `forge bake` turns it into `public/models/<id>.glb` (one mesh per material, baked LOD levels, meshopt) and redoes only models whose inputs changed. Commit both the source and the baked file. Never build, merge or simplify model geometry at runtime, and never import anything from `models/` into `src/`.",
+    "Load models with `loadBakedModel(app, id)` (src/core/models.ts): it shares one `Assets` pipeline (GLTFLoader + Meshopt + KTX2) per app and registers every geometry, material and texture in `app.disposables`. Use `parts` (one per material, a geometry per LOD level) for InstancedMesh2 and BatchedMesh, `levels` for THREE.LOD or a single placed object.",
+    "After editing a model source, run `forge bake` before previewing, testing or auditing; `forge bake --check` fails when a baked file is stale."
   ]
 }

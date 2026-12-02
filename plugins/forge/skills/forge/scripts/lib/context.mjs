@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { decisionById, optionById, text } from '../../catalog/engine.mjs';
+import { modelStatus } from './bake.mjs';
 import { evaluate } from './blueprint.mjs';
 import { findProjectRoot, loadCatalog, pluginVersion } from './paths.mjs';
 import { readUserProfile } from './profile.mjs';
@@ -38,6 +39,15 @@ export function signals(start = process.cwd()) {
   const pkg = existsSync(join(root, 'package.json'));
   const undecided = evaluation.results.filter((r) => r.chosen === null).map((r) => r.id);
   const disagreements = evaluation.results.filter((r) => !r.agrees).map((r) => r.id);
+  let models;
+
+  try {
+    models = modelStatus(root, evaluation.picks);
+  } catch (error) {
+    models = [{ id: 'models', state: 'invalid', error: error.message }];
+  }
+
+  const unbaked = models.filter((m) => m.state !== 'fresh');
 
   result.project = {
     root,
@@ -50,12 +60,14 @@ export function signals(start = process.cwd()) {
     hasPackageJson: pkg,
     dirty: state.dirty,
     lab: labInfo(root),
-    automation: evaluation.blueprint.automation
+    automation: evaluation.blueprint.automation,
+    models: { total: models.length, stale: unbaked.map((m) => m.id), invalid: models.filter((m) => m.state === 'invalid').map((m) => `${m.id}: ${m.error}`) }
   };
 
   if (undecided.length > 0) result.directives.push('UNDECIDED');
   if (evaluation.conflicts.length > 0) result.directives.push('CONFLICT');
   if (evaluation.blueprint.scaffold === null) result.directives.push(pkg ? 'EXISTING_CODE_UNSCAFFOLDED' : 'NOT_SCAFFOLDED');
+  if (unbaked.length > 0) result.directives.push('BAKE_PENDING');
   if (state.dirty.length > 0) result.directives.push('REVIEW_PENDING');
 
   return result;
@@ -88,6 +100,8 @@ export function contextText(start = process.cwd(), { compact = false } = {}) {
   }
 
   if (p.conflicts.length > 0) lines.push(`Conflicts: ${p.conflicts.join(' ')}`);
+  if (p.models.total > 0) lines.push(`Models: ${p.models.total}${p.models.stale.length > 0 ? `, not baked or stale: ${p.models.stale.join(', ')} (run forge bake: it bakes only these)` : ', all baked'}`);
+  for (const problem of p.models.invalid) lines.push(`Model problem: ${problem}`);
   if (p.dirty.length > 0) lines.push(`Waiting for review: ${p.dirty.length} file(s).`);
   if (p.lab !== null && !compact) lines.push(`Lab: ${p.lab.url}`);
   lines.push(`Directives: ${s.directives.length === 0 ? 'none' : s.directives.join(' ')}`);
@@ -96,7 +110,7 @@ export function contextText(start = process.cwd(), { compact = false } = {}) {
 }
 
 /** The loop the skill drives, in order. `audit` is never "done": nothing records it. */
-export const FLOW = ['profile', 'decide', 'scaffold', 'review', 'audit'];
+export const FLOW = ['profile', 'decide', 'scaffold', 'models', 'review', 'audit'];
 
 /**
  * Where the project is in the loop and what to run next, from `signals()`. One mapping shared by
@@ -140,6 +154,17 @@ export function nextStep(s, catalog = loadCatalog()) {
     };
   }
 
+  if (p.models.stale.length > 0) {
+    return {
+      step: 'models',
+      command: '/forge bake',
+      reason: {
+        it: `${p.models.stale.length} modelli cambiati dall'ultimo bake (${p.models.stale.join(', ')}): si rifanno solo quelli.`,
+        en: `${p.models.stale.length} model(s) changed since their last bake (${p.models.stale.join(', ')}): only those are redone.`
+      }
+    };
+  }
+
   if (p.dirty.length > 0) {
     return {
       step: 'review',
@@ -158,6 +183,7 @@ export function flowStatus(s, next = nextStep(s)) {
     profile: p !== null,
     decide: p !== null && p.undecided.length === 0,
     scaffold: p?.scaffolded === true,
+    models: p !== null && p.models.stale.length === 0,
     review: p?.scaffolded === true && p.dirty.length === 0,
     audit: false
   };
@@ -186,6 +212,7 @@ export function labSnapshot(root) {
     conflicts: s.project.conflicts,
     dirty: s.project.dirty.length,
     scaffolded: s.project.scaffolded,
+    models: s.project.models,
     decisions: blueprint.results.map((r) => {
       const recorded = blueprint.blueprint.decisions[r.id];
 

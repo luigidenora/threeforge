@@ -1,9 +1,11 @@
-# Assets: glTF, Meshopt, KTX2
+# Assets: models as files, glTF, Meshopt, KTX2
+
+- **Models are files.** A model's source lives in `models/<id>/` (a Construct scene the agent writes, or a glb from an editor) and `forge bake` turns it into `public/models/<id>.glb`: one mesh per material, LOD levels (simplify-geometry, when the source has none), quantized and meshopt-compressed, rebaked only when an input changed. The app loads that file and nothing else; see [models.md](../models.md). Code-built geometry is for ground, sky and debug shapes only.
 
 - **glTF/GLB** is the delivery format. One shared `GLTFLoader` for the app, configured once.
 - **Meshopt** (`EXT_meshopt_compression`): compressed vertex/index data, fast to decode, works with quantization. Loader: `setMeshoptDecoder(MeshoptDecoder)` from `three/addons/libs/meshopt_decoder.module.js`. Draco compresses smaller but decodes slower and needs its own WASM decoder.
 - **KTX2 / Basis Universal**: textures that stay compressed on the GPU (BCn, ASTC, ETC2 chosen per device), cutting VRAM 4-8× compared with PNG/JPEG decoded to RGBA. `KTX2Loader().setTranscoderPath('/basis/').detectSupport(renderer)` after the renderer is initialized. The generated project copies the transcoder to `public/basis` on `npm install`.
-- **Pipeline**: `npx @gltf-transform/cli optimize in.glb out.glb --compress meshopt --texture-compress ktx2` (dedup, prune, weld, quantize, compress). Re-run it whenever source assets change; keep sources out of `public/`.
+- **Pipeline**: `forge bake` does it (dedup, weld, join per material, LOD, quantize, meshopt) with a pinned toolchain, only for the models whose inputs changed; sources stay out of `public/`. KTX2 texture compression needs the KTX-Software CLI, which forge does not install: textures stay PNG/JPEG until it is present.
 - **Color spaces**: base color and emissive maps are sRGB; normal, roughness/metalness and AO maps are linear. glTF loaders set this correctly; hand-made textures need `texture.colorSpace = SRGBColorSpace` when they hold color.
 - **Disposal**: a loaded scene owns geometries, materials and textures. When it leaves, traverse once (not per frame) and dispose them, or register them in `app.disposables`. Shared materials are disposed once.
-- **Instancing loaded models**: `createInstancedMesh2From` (@three.ez/instanced-mesh) converts a mesh into an InstancedMesh2; for multi-part models create one InstancedMesh2 per part geometry.
+- **Instancing loaded models**: bake them with `"use": "instanced"` (transforms baked into the vertices, one mesh per material), then one InstancedMesh2 per entry of `loadBakedModel(app, id).parts`.

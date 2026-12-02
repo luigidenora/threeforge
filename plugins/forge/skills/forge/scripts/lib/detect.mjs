@@ -28,6 +28,8 @@ export const RULES = {
   'mesh-in-loop': { severity: 'warn', fix: 'Meshes created in a loop are one draw call each: use InstancedMesh2 (same geometry) or BatchedMesh (different geometries).' },
   'raycast-scene-recursive': { severity: 'warn', fix: 'Raycast against an explicit list of pickable meshes, accelerated with three-mesh-bvh, not the whole scene recursively.' },
   'im2-without-prepare': { severity: 'error', fix: 'Await prepareInstancedRenderer(renderer) once before constructing any InstancedMesh2.' },
+  'runtime-simplify': { severity: 'error', fix: 'LOD levels are baked into the model file by forge bake (@three.ez/simplify-geometry, once per model change): load them with loadBakedModel() and never simplify at runtime. Set the ratios in models/<id>/bake.json.' },
+  'runtime-model-build': { severity: 'error', fix: 'Models are files: load the baked public/models/<id>.glb with loadBakedModel(). Never import or fetch a model source (models/<id>/scene.json, source.glb) or the Construct runtime in app code.' },
   'missing-dispose': { severity: 'info', fix: 'This file creates GPU resources and never disposes them: register them in the app DisposeBag.' }
 };
 
@@ -329,6 +331,24 @@ function checkFileLevel(code, source, renderer, context, add) {
 
   if (/\bnew\s+InstancedMesh2\s*\(/.test(code) && !/prepareInstancedRenderer/.test(code) && context.projectHasPrepare === false) {
     each(/\bnew\s+InstancedMesh2\s*\(/g, 'im2-without-prepare', 'InstancedMesh2 created, but no project file calls prepareInstancedRenderer.');
+  }
+
+  each(/\b(simplifyGeometryLOD|simplifyGeometry|simplifySloppy)\s*\(/g, 'runtime-simplify', (m) => `${m[1]}() in app code: LOD levels are generated at load instead of baked once.`);
+  each(/\bnew\s+(?:THREE\.)?SimplifyModifier\s*\(/g, 'runtime-simplify', 'SimplifyModifier in app code: LOD levels are generated at load instead of baked once.');
+  each(/\bMeshoptSimplifier\.simplify\w*\s*\(/g, 'runtime-simplify', 'MeshoptSimplifier in app code: LOD levels are generated at load instead of baked once.');
+  eachImport(source, /(?:^|\/)models\/[^/]+\/|(?:^|\/)(?:scene|geometry)\.json$|construct-three|construct_hologram|hologram\.js$/, (index) => {
+    add('runtime-model-build', index, 'A model source or the Construct runtime is imported into app code.');
+  });
+
+  const sourceUrl = /['"`][^'"`\n]*\bmodels\/[\w-]+\/(?:scene\.json|source\.gl(?:b|tf)|geometry\.json)['"`]/g;
+  let urlMatch;
+
+  while ((urlMatch = sourceUrl.exec(source)) !== null) {
+    // An import of the same source is already reported on its line.
+    const lineStart = source.lastIndexOf('\n', urlMatch.index) + 1;
+
+    if (/^\s*import\b/.test(source.slice(lineStart, urlMatch.index))) continue;
+    add('runtime-model-build', urlMatch.index, 'A model source is loaded at runtime instead of its baked public/models/<id>.glb.');
   }
 
   const createsResources = new RegExp(`\\bnew\\s+(?:THREE\\.)?(\\w*Geometry|\\w*Material|\\w*Texture|WebGLRenderTarget|RenderTarget)\\s*\\(`).exec(code);

@@ -149,10 +149,10 @@
         "procedural",
         "gltf"
       ],
-      "default": "procedural",
+      "default": "gltf",
       "label": {
-        "en": "Where geometry comes from",
-        "it": "Da dove arriva la geometria"
+        "en": "Where models come from (models are always files; code only for ground, sky and debug shapes)",
+        "it": "Da dove arrivano i modelli (i modelli sono sempre file; nel codice solo terreno, cielo e forme di debug)"
       }
     },
     "legacyShaders": {
@@ -623,16 +623,16 @@
         {
           "id": "instanced-lod",
           "label": {
-            "en": "Instanced LOD (InstancedMesh2 + simplify-geometry)",
-            "it": "LOD istanziato (InstancedMesh2 + simplify-geometry)"
+            "en": "Instanced LOD (InstancedMesh2 + baked levels)",
+            "it": "LOD istanziato (InstancedMesh2 + livelli bakeati)"
           },
           "summary": {
-            "en": "Simplified levels generated with meshoptimizer; each instance picks its level by distance, still in one draw call per level. Shadow LOD lowers shadow cost too.",
-            "it": "Livelli semplificati generati con meshoptimizer; ogni istanza sceglie il livello in base alla distanza, sempre con una draw call per livello. Lo shadow LOD riduce anche il costo delle ombre."
+            "en": "Simplified levels baked into the model file by forge bake (meshoptimizer); each instance picks its level by distance, one draw call per level and material. Shadow LOD lowers shadow cost too.",
+            "it": "Livelli semplificati bakeati nel file del modello da forge bake (meshoptimizer); ogni istanza sceglie il livello in base alla distanza, una draw call per livello e materiale. Lo shadow LOD riduce anche il costo delle ombre."
           },
           "tradeoffs": {
-            "en": "Levels are generated at load time (meshoptimizer is WebAssembly: await simplifyReady()). Level geometries must fit inside the base geometry.",
-            "it": "I livelli si generano al caricamento (meshoptimizer è WebAssembly: await simplifyReady()). Le geometrie dei livelli devono stare dentro quella base."
+            "en": "Needs model files. Levels are generated once per model change, never at load; a level that saves less than 30% of the previous one, or a model under 300 triangles, gets none.",
+            "it": "Richiede file di modello. I livelli si generano una volta per modifica del modello, mai al caricamento; un livello che risparmia meno del 30% del precedente, o un modello sotto i 300 triangoli, non viene creato."
           },
           "modules": [
             "instanced",
@@ -643,16 +643,16 @@
         {
           "id": "object-lod",
           "label": {
-            "en": "Object LOD (THREE.LOD + simplify-geometry)",
-            "it": "LOD per oggetto (THREE.LOD + simplify-geometry)"
+            "en": "Object LOD (THREE.LOD + baked levels)",
+            "it": "LOD per oggetto (THREE.LOD + livelli bakeati)"
           },
           "summary": {
-            "en": "A few unique detailed meshes switch geometry by distance with THREE.LOD.",
-            "it": "Poche mesh uniche e dettagliate cambiano geometria in base alla distanza con THREE.LOD."
+            "en": "A few unique detailed models switch level by distance with THREE.LOD; the levels are baked into each model file.",
+            "it": "Pochi modelli unici e dettagliati cambiano livello in base alla distanza con THREE.LOD; i livelli sono bakeati in ogni file di modello."
           },
           "tradeoffs": {
-            "en": "One object per level per mesh: right for hero objects, wrong for thousands of copies.",
-            "it": "Un oggetto per livello per mesh: giusto per oggetti hero, sbagliato per migliaia di copie."
+            "en": "One object per level per model: right for hero objects, wrong for thousands of copies. Needs model files.",
+            "it": "Un oggetto per livello per modello: giusto per oggetti hero, sbagliato per migliaia di copie. Richiede file di modello."
           },
           "modules": [
             "lod"
@@ -992,25 +992,25 @@
         "it": "Asset"
       },
       "question": {
-        "en": "How are models and textures loaded?",
-        "it": "Come si caricano modelli e texture?"
+        "en": "Where do models come from, and how are they loaded?",
+        "it": "Da dove arrivano i modelli e come si caricano?"
       },
       "lab": null,
-      "default": "procedural",
+      "default": "gltf",
       "options": [
         {
           "id": "procedural",
           "label": {
-            "en": "Procedural geometry",
-            "it": "Geometria procedurale"
+            "en": "No model files (code-only scene)",
+            "it": "Nessun file di modello (scena solo nel codice)"
           },
           "summary": {
-            "en": "Geometry is built in code; no loaders.",
-            "it": "La geometria si costruisce nel codice; nessun loader."
+            "en": "Only ground, sky and debug shapes built in code; the scene has no models.",
+            "it": "Solo terreno, cielo e forme di debug costruite nel codice; la scena non ha modelli."
           },
           "tradeoffs": {
-            "en": "-",
-            "it": "-"
+            "en": "Anything with an identity (a tree, a car, a building) is a model and belongs in a file: switch to model files as soon as one appears. No LOD: levels are baked into model files.",
+            "it": "Tutto ciò che ha un'identità (un albero, un'auto, un edificio) è un modello e va in un file: passa ai file di modello appena ne compare uno. Niente LOD: i livelli si bakeano nei file dei modelli."
           },
           "modules": [],
           "checks": []
@@ -1018,22 +1018,24 @@
         {
           "id": "gltf",
           "label": {
-            "en": "glTF + Meshopt + KTX2",
-            "it": "glTF + Meshopt + KTX2"
+            "en": "Model files baked by forge (Construct or editor glTF)",
+            "it": "File di modello bakeati da forge (Construct o glTF da editor)"
           },
           "summary": {
-            "en": "GLTFLoader with the Meshopt decoder (compressed geometry) and KTX2Loader (GPU-compressed textures), configured once and shared.",
-            "it": "GLTFLoader con decoder Meshopt (geometria compressa) e KTX2Loader (texture compresse per GPU), configurati una volta e condivisi."
+            "en": "Each model is a source in models/<id>/ (a Construct scene the agent writes, or a glb from an editor), baked once by forge bake into public/models/<id>.glb: one mesh per material, LOD levels, meshopt compression. The app loads the baked file with one shared GLTFLoader (Meshopt + KTX2); nothing is rebuilt or simplified at runtime.",
+            "it": "Ogni modello è una sorgente in models/<id>/ (una scena Construct scritta dall'agente, o un glb da editor), bakeata una volta da forge bake in public/models/<id>.glb: una mesh per materiale, livelli LOD, compressione meshopt. L'app carica il file bakeato con un GLTFLoader condiviso (Meshopt + KTX2); a runtime non si ricostruisce né si semplifica nulla."
           },
           "tradeoffs": {
-            "en": "The Basis transcoder files are copied to public/basis at install time. Compress assets with gltf-transform before shipping.",
-            "it": "I file del transcoder Basis vengono copiati in public/basis all'installazione. Comprimi gli asset con gltf-transform prima di pubblicare."
+            "en": "Baking needs Python 3.10+ and git once (Construct) and runs only for models whose inputs changed. Baked files are committed, so the app builds without either. Textures stay PNG/JPEG unless KTX-Software is installed.",
+            "it": "Il bake richiede Python 3.10+ e git una volta (Construct) e gira solo per i modelli i cui input sono cambiati. I file bakeati si committano, quindi l'app si compila senza nessuno dei due. Le texture restano PNG/JPEG se KTX-Software non è installato."
           },
           "modules": [
             "assets"
           ],
           "checks": [
-            "missing-dispose"
+            "missing-dispose",
+            "runtime-model-build",
+            "runtime-simplify"
           ]
         }
       ],
@@ -1041,23 +1043,37 @@
         {
           "when": [
             [
-              "assets",
-              "==",
-              "gltf"
+              "decision.lod",
+              "!=",
+              "none"
             ]
           ],
           "pick": "gltf",
           "because": {
-            "en": "Authored models: one shared, compressed loading pipeline.",
-            "it": "Modelli creati in un editor: una pipeline di caricamento condivisa e compressa."
+            "en": "LOD levels are baked into model files: the scene needs model files.",
+            "it": "I livelli LOD si bakeano nei file dei modelli: la scena ha bisogno di file di modello."
+          }
+        },
+        {
+          "when": [
+            [
+              "assets",
+              "==",
+              "procedural"
+            ]
+          ],
+          "pick": "procedural",
+          "because": {
+            "en": "A code-only scene: ground, sky and debug shapes, no models.",
+            "it": "Una scena solo nel codice: terreno, cielo e forme di debug, nessun modello."
           }
         },
         {
           "when": [],
-          "pick": "procedural",
+          "pick": "gltf",
           "because": {
-            "en": "Geometry is generated in code.",
-            "it": "La geometria è generata nel codice."
+            "en": "Models are files: authored once (Construct or an editor), baked once, loaded as they are.",
+            "it": "I modelli sono file: creati una volta (Construct o un editor), bakeati una volta, caricati così come sono."
           }
         }
       ]

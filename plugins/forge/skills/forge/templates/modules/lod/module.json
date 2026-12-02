@@ -1,12 +1,11 @@
 {
   "id": "lod",
-  "dependencies": ["@three.ez/simplify-geometry"],
+  "dependencies": [],
   "devDependencies": [],
   "systems": [
-    { "when": { "lod": "instanced-lod" }, "file": "./instanced-field-lod", "export": "InstancedFieldLodSystem", "order": 20, "replaces": "InstancedFieldSystem" },
     { "when": { "lod": "object-lod" }, "file": "./hero-lod", "export": "HeroLodSystem", "order": 25 }
   ],
   "agents": [
-    "LOD: levels are generated with `@three.ez/simplify-geometry` (meshoptimizer, WebAssembly: `await simplifyReady()` first). Ratios and distances live in `config.lod`. Level geometries must fit inside the base geometry; simplified ones do."
+    "LOD: levels are baked into the model file by `forge bake` (meshoptimizer through gltf-transform), never generated at load. `src/core/models.ts` hands them over as `BakedModel.levels` (for THREE.LOD) and `BakedModel.parts[i].levels` (for InstancedMesh2 `addLOD`). `config.lod.distances` / `config.instancing.lodDistances` only say from which distance each level shows. To change the levels, change the model's `bake.json` (`lod` ratios) and run `forge bake`."
   ]
 }

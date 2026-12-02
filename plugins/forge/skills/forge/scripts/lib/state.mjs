@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { ensureStateDir } from './blueprint.mjs';
 
-const DEFAULTS = { dirty: [], remindedFor: null };
+const DEFAULTS = { dirty: [], remindedFor: null, bakeRemindedFor: null };
 
 export function readState(root) {
   try {

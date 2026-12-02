@@ -17,6 +17,7 @@ Hot = anything reached from `update`, `fixedUpdate`, `render`, `onBeforeRender`,
 
 - Every geometry, material, texture, render target, controls object and event listener is registered in `app.disposables` (or disposed by the system that owns it in `dispose()`).
 - Loaded glTF content is disposed when it leaves the scene (geometries, materials, textures, including KTX2 textures).
+- Models are files: loaded from `public/models/<id>.glb` with `loadBakedModel`, never assembled from primitives, compiled from a source or simplified at runtime (detector: `runtime-model-build`, `runtime-simplify`). After editing a model source, `forge bake` before previewing or testing.
 - `dispose()` is idempotent; disposing twice must not throw.
 
 ## Renderer
@@ -40,7 +41,7 @@ Hot = anything reached from `update`, `fixedUpdate`, `render`, `onBeforeRender`,
 - Color management: textures with color data are `SRGBColorSpace`; data textures (normal, roughness) stay linear.
 - Fixed step: physics steps only in `fixedUpdate`; rendering interpolates or copies, never steps.
 - Transparent instances need sorting (`sortObjects`) and usually `depthWrite = false`.
-- Async init order: WASM modules (`RAPIER.init()`, `simplifyReady()`) and `prepareInstancedRenderer` are awaited before use, in `init()`, never lazily in the frame.
+- Async init order: WASM modules (`RAPIER.init()`) and `prepareInstancedRenderer` are awaited before use, in `init()`, never lazily in the frame.
 
 ## Never
 

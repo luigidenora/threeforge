@@ -7,6 +7,8 @@ import { acceptRecommendations, evaluate, initBlueprint, readBlueprint, recordDe
 import { contextText, signals } from './lib/context.mjs';
 import { detectPaths, formatFindings } from './lib/detect.mjs';
 import { runHook } from './lib/hook.mjs';
+import { bake, formatBake } from './lib/bake.mjs';
+import { CONSTRUCT, constructStatus, ensureConstruct, findPython, runConstruct } from './lib/construct.mjs';
 import { parsePort, startLab, stopLab } from './lib/lab.mjs';
 import { findProjectRoot, loadCatalog, pluginVersion } from './lib/paths.mjs';
 import { LEVELS, readUserProfile, writeUserProfile } from './lib/profile.mjs';
@@ -31,6 +33,13 @@ Usage: forge <command> [options]
                                        Generate the project from forge.json. --only-new never
                                        overwrites: new files are written, changed hubs proposed in
                                        .forge/proposed/
+  bake [ids...] [--check] [--force] [--json]
+                                       Bake models/<id>/ (Construct scene or source.glb) into
+                                       public/models/<id>.glb: only what changed; --check writes
+                                       nothing and fails when a model is stale
+  construct <args...> | construct --where
+                                       Run the pinned Construct (${CONSTRUCT.tag}); --where prints its
+                                       skill folder (SKILL.md, references)
   check [paths...] [--json] [--min error|warn|info]
                                        Run the three.js/WebGPU detector
   mark-reviewed [paths...]             Clear files waiting for review
@@ -148,6 +157,13 @@ function doctor() {
   const found = process.env.CHROMIUM_PATH ?? browsers.find((b) => existsSync(b));
 
   rows.push([found === undefined ? 'warn' : 'ok', found === undefined ? 'no Chromium found: set CHROMIUM_PATH for browser tests' : `browser for tests: ${found}`]);
+  const python = findPython();
+  const git = spawnSync('git', ['--version'], { encoding: 'utf8' });
+  const construct = constructStatus();
+
+  rows.push([python === null ? 'warn' : 'ok', python === null ? 'no Python 3.10+: needed by Construct to make models (forge bake)' : `python ${python.version} (Construct)`]);
+  rows.push([git.status === 0 ? 'ok' : 'warn', git.status === 0 ? git.stdout.trim() : 'no git: needed once to fetch Construct']);
+  rows.push([construct.installed ? 'ok' : 'info', construct.installed ? `construct ${construct.override ? 'override' : CONSTRUCT.tag}: ${construct.skillDir}` : `construct ${CONSTRUCT.tag}: fetched on first use (forge construct --where)`]);
   rows.push(['info', 'WebGPU in headless Chromium needs --enable-unsafe-webgpu and a GPU; without it the WebGL2 fallback runs. The fallback never certifies WebGPU.']);
 
   for (const [status, message] of rows) console.log(`${status.padEnd(4)} ${message}`);
@@ -251,6 +267,37 @@ async function main() {
       const result = scaffold(projectDir(flags), { dryRun: flags['dry-run'] === true, force: flags.force === true, onlyNew: flags['only-new'] === true });
 
       console.log(result.summary);
+
+      return;
+    }
+    case 'bake': {
+      const root = projectDir(flags);
+      const picks = evaluate(root)?.picks ?? {};
+      const results = bake(root, {
+        ids: positional.length > 0 ? positional : null,
+        force: flags.force === true,
+        check: flags.check === true,
+        picks,
+        log: (m) => console.error(m)
+      });
+
+      console.log(flags.json === true ? JSON.stringify(results, null, 2) : formatBake(results, root));
+      if (results.some((r) => r.outcome === 'failed' || (flags.check === true && r.outcome !== 'fresh'))) process.exitCode = 1;
+
+      return;
+    }
+    case 'construct': {
+      if (flags.where === true) {
+        const construct = ensureConstruct({ log: (m) => console.error(m) });
+
+        console.log(construct.skillDir);
+
+        return;
+      }
+
+      const result = runConstruct(process.argv.slice(3), { inherit: true, log: (m) => console.error(m) });
+
+      process.exitCode = result.status ?? 1;
 
       return;
     }
