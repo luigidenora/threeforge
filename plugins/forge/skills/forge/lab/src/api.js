@@ -16,7 +16,7 @@ export async function loadState() {
   try {
     return await call('GET', '/state');
   } catch {
-    return { project: null, blueprint: null, user: { level: null, lang: null }, offline: true };
+    return { project: null, blueprint: null, user: { level: null, lang: null }, skill: null, offline: true };
   }
 }
 

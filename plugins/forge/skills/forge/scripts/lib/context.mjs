@@ -94,3 +94,110 @@ export function contextText(start = process.cwd(), { compact = false } = {}) {
 
   return lines.join('\n');
 }
+
+/** The loop the skill drives, in order. `audit` is never "done": nothing records it. */
+export const FLOW = ['profile', 'decide', 'scaffold', 'review', 'audit'];
+
+/**
+ * Where the project is in the loop and what to run next, from `signals()`. One mapping shared by
+ * `routing.md`, the CLI and the lab, so the three cannot drift apart.
+ */
+export function nextStep(s, catalog = loadCatalog()) {
+  if (s.project === null) {
+    return {
+      step: 'profile',
+      command: '/forge new',
+      reason: { it: 'Nessun forge.json: il profilo e le decisioni nascono da /forge new.', en: 'No forge.json: the profile and decisions start with /forge new.' }
+    };
+  }
+
+  const p = s.project;
+
+  if (p.undecided.length > 0) {
+    const open = p.undecided.map((id) => decisionById(catalog, id));
+    const withLab = open.find((d) => d.lab !== null && d.lab !== undefined);
+    const command = withLab === undefined ? `/forge decide ${open[0].id}` : `/forge explore ${withLab.lab}`;
+
+    return {
+      step: 'decide',
+      command,
+      reason: {
+        it: `${p.undecided.length} decisioni sono solo raccomandate, non confermate.`,
+        en: `${p.undecided.length} decision(s) are only recommended, not confirmed.`
+      }
+    };
+  }
+
+  if (p.conflicts.length > 0) {
+    return { step: 'decide', command: '/forge decide', reason: { it: 'Due scelte si contraddicono: rivedine una.', en: 'Two choices contradict each other: revisit one.' } };
+  }
+
+  if (!p.scaffolded) {
+    return {
+      step: 'scaffold',
+      command: p.hasPackageJson ? '/forge scaffold --only-new' : '/forge scaffold',
+      reason: { it: 'Tutte le decisioni sono registrate: genera il progetto.', en: 'Every decision is recorded: generate the project.' }
+    };
+  }
+
+  if (p.dirty.length > 0) {
+    return {
+      step: 'review',
+      command: '/forge review',
+      reason: { it: `${p.dirty.length} file modificati aspettano una review.`, en: `${p.dirty.length} changed file(s) wait for a review.` }
+    };
+  }
+
+  return { step: 'audit', command: '/forge audit', reason: { it: 'Misura frame, draw call e triangoli contro i budget.', en: 'Measure frames, draw calls and triangles against the budgets.' } };
+}
+
+/** Flow strip: each step done, current or todo. */
+export function flowStatus(s, next = nextStep(s)) {
+  const p = s.project;
+  const done = {
+    profile: p !== null,
+    decide: p !== null && p.undecided.length === 0,
+    scaffold: p?.scaffolded === true,
+    review: p?.scaffolded === true && p.dirty.length === 0,
+    audit: false
+  };
+
+  return FLOW.map((id) => ({ id, status: id === next.step ? 'current' : done[id] ? 'done' : 'todo' }));
+}
+
+/** What the lab shows about the skill: flow, next command and every decision with its evidence. */
+export function labSnapshot(root) {
+  const blueprint = evaluate(root);
+
+  if (blueprint === null) {
+    const s = signals(root);
+    const next = nextStep({ ...s, project: null });
+
+    return { connected: false, next, flow: flowStatus({ project: null }, next), decisions: [], conflicts: [], dirty: 0 };
+  }
+
+  const s = signals(root);
+  const next = nextStep(s);
+
+  return {
+    connected: true,
+    next,
+    flow: flowStatus(s, next),
+    conflicts: s.project.conflicts,
+    dirty: s.project.dirty.length,
+    scaffolded: s.project.scaffolded,
+    decisions: blueprint.results.map((r) => {
+      const recorded = blueprint.blueprint.decisions[r.id];
+
+      return {
+        id: r.id,
+        recommended: r.recommended,
+        chosen: r.chosen,
+        source: r.chosen === null ? null : r.source,
+        agrees: r.agrees,
+        backend: recorded?.measured?.backend ?? null,
+        lab: recorded?.measured?.lab ?? null
+      };
+    })
+  };
+}

@@ -22,6 +22,8 @@
 html, body {
   margin: 0;
   height: 100%;
+  display: flex;
+  flex-direction: column;
   background: var(--ground);
   color: var(--ink);
   font: 13px/1.45 var(--sans);
@@ -82,7 +84,8 @@ button, select { font: inherit; color: inherit; }
 .shell {
   display: grid;
   grid-template-columns: 210px minmax(0, 1fr) 360px;
-  height: calc(100% - 44px);
+  flex: 1;
+  min-height: 0;
 }
 
 .rail {
@@ -268,7 +271,7 @@ button, select { font: inherit; color: inherit; }
 }
 
 @media (max-width: 720px) {
-  html, body { height: auto; }
+  html, body { height: auto; display: block; }
   .shell { display: block; height: auto; }
   .rail { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); }
   .rail button { min-width: 150px; }
@@ -281,3 +284,37 @@ button, select { font: inherit; color: inherit; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+/* ---------- link with the skill ---------- */
+.flow { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--ground); }
+.flow-steps { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; flex-wrap: wrap; }
+.flow-step { font-family: var(--mono); font-size: 11px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink-3); }
+.flow-step.done { color: var(--ink-2); border-color: var(--line-strong); }
+.flow-step.done::after { content: " ✓"; color: var(--accent); }
+.flow-step.current { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); font-weight: 600; }
+.flow-next { margin-left: auto; display: flex; align-items: center; gap: 10px; min-width: 0; flex-wrap: wrap; }
+.flow-label { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
+.flow-next code { font-family: var(--mono); font-size: 12px; padding: 3px 8px; background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: var(--radius); color: var(--ink); }
+.flow-next .plate { height: 24px; }
+.flow-why { color: var(--ink-2); font-size: 12px; max-width: 46ch; }
+
+.rail-head { margin: 14px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
+.rail button.decision { grid-template-columns: 1fr; gap: 2px; padding: 6px 10px; }
+.rail button.decision.open .rail-title::after { content: " •"; color: var(--warn); }
+.rail button.decision .rail-sub { color: var(--ink-2); }
+.rail button.decision .chip { justify-self: start; margin-top: 2px; }
+.rail button.decision { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; }
+.rail button.decision .rail-title, .rail button.decision .rail-sub { flex-basis: 100%; }
+.chip.dim { color: var(--ink-3); }
+
+.skill-off { background: color-mix(in srgb, var(--warn) 8%, transparent); }
+.skill-off h2 { color: var(--warn); }
+.link-line { margin: 0; color: var(--ink-2); }
+.link-line b { color: var(--ink); font-family: var(--mono); font-weight: 600; }
+.link-warn { margin: 8px 0 0; color: var(--warn); }
+.receipt { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--accent); border-radius: var(--radius); }
+.receipt h3 { margin: 0 0 6px; font-size: 12px; color: var(--accent); }
+.receipt p { margin: 0 0 4px; color: var(--ink-2); }
+.receipt code { font-family: var(--mono); font-size: 11.5px; color: var(--ink); }
+.receipt b { color: var(--ink); }
+.receipt span { display: block; color: var(--ink-3); font-size: 11.5px; }

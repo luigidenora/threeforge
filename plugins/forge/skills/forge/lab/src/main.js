@@ -30,6 +30,8 @@ const app = {
   approach: null,
   params: {},
   profilePatch: {},
+  receipt: null,
+  syncKey: '',
   results: {},
   live: { cpu: [], calls: 0, tris: 0, visible: null, query: null },
   bench: null,
@@ -60,6 +62,26 @@ function toast(message, bad = false) {
 
 function level() {
   return app.state.user.level ?? 'guided';
+}
+
+const NO_SKILL = { connected: false, next: { step: 'profile', command: '/forge new', reason: { it: '', en: '' } }, flow: [], decisions: [], conflicts: [], dirty: 0 };
+
+function skill() {
+  return app.state.skill ?? NO_SKILL;
+}
+
+/** Writes need the server and a forge.json: the lab never creates a project on its own. */
+function canWrite() {
+  return app.state.offline !== true && skill().connected === true;
+}
+
+async function copyCommand(command) {
+  try {
+    await navigator.clipboard.writeText(command);
+    toast(t('copied'));
+  } catch {
+    toast(command);
+  }
 }
 
 /* ---------- profile and recommendations ---------- */
@@ -127,7 +149,7 @@ function renderParams() {
   save.className = 'plate';
   save.type = 'button';
   save.textContent = t('saveProfile');
-  save.disabled = app.state.offline === true;
+  save.disabled = !canWrite();
   save.addEventListener('click', saveCase);
   actions.append(save);
   box.append(actions);
@@ -213,7 +235,11 @@ async function saveCase() {
     Object.assign(patch, app.lab.profileFromParams?.(app.params), app.profilePatch);
     app.state = await saveProfile(patch);
     app.profilePatch = {};
+    app.syncKey = JSON.stringify([app.state.blueprint, app.state.skill]);
     toast(t('profileSaved'));
+    renderFlow();
+    renderLink();
+    renderRail();
     renderReco();
   } catch (error) {
     toast(`${t('error')}: ${error.message}`, true);
@@ -246,6 +272,179 @@ function renderRail() {
     button.append(title, stateEl, sub);
     button.addEventListener('click', () => activate(lab));
     rail.append(button);
+  }
+
+  renderBoard(rail);
+}
+
+function labFor(decisionId) {
+  return LABS.find((lab) => lab.decisions.includes(decisionId));
+}
+
+/** Every decision of the project as the skill sees it: choice, who made it, and the evidence behind it. */
+function renderBoard(rail) {
+  const { decisions, connected } = skill();
+
+  if (!connected || decisions.length === 0) return;
+
+  const head = document.createElement('h2');
+
+  head.className = 'rail-head';
+  head.textContent = t('boardTitle');
+  rail.append(head);
+
+  for (const d of decisions) {
+    const decision = decisionById(catalog, d.id);
+    const lab = labFor(d.id);
+    const row = document.createElement('button');
+    const title = document.createElement('span');
+    const status = document.createElement('span');
+    const open = d.chosen === null;
+
+    row.type = 'button';
+    row.className = open ? 'decision open' : 'decision';
+    row.setAttribute('aria-current', String(lab !== undefined && lab === app.lab));
+    row.title = lab === undefined ? t('noLabDecide', { c: `/forge decide ${d.id}` }) : '';
+    title.className = 'rail-title';
+    title.textContent = tr(decision.title);
+    status.className = 'rail-sub';
+    status.textContent = open ? t('openRec', { o: tr(optionById(decision, d.recommended).label) }) : tr(optionById(decision, d.chosen).label);
+    row.append(title, status);
+
+    if (!open) {
+      row.append(chip(t(`src_${d.source}`), d.source === 'recommended' ? 'dim' : 'ok'));
+      if (d.backend !== null) row.append(chip(d.backend, 'dim'));
+    }
+
+    row.addEventListener('click', () => (lab === undefined ? copyCommand(`/forge decide ${d.id}`) : activate(lab)));
+    rail.append(row);
+  }
+}
+
+/* ---------- link with the skill ---------- */
+
+function renderFlow() {
+  const box = $('flow');
+  const { flow, next, decisions, connected } = skill();
+  const expert = level() === 'expert';
+
+  box.replaceChildren();
+
+  const steps = document.createElement('ol');
+
+  steps.className = 'flow-steps';
+
+  flow.forEach((step, i) => {
+    const li = document.createElement('li');
+    const extra = step.id === 'decide' && connected ? ` ${decisions.filter((d) => d.chosen !== null).length}/${decisions.length}` : '';
+
+    li.className = `flow-step ${step.status}`;
+    if (step.status === 'current') li.setAttribute('aria-current', 'step');
+    li.textContent = `${i + 1} ${t(`flow_${step.id}`)}${extra}`;
+    steps.append(li);
+  });
+
+  const nextBox = document.createElement('div');
+  const label = document.createElement('span');
+  const code = document.createElement('code');
+
+  nextBox.className = 'flow-next';
+  label.className = 'flow-label';
+  label.textContent = t('nextLabel');
+  code.textContent = next.command;
+  nextBox.append(label, code, button(t('copy'), 'plate', false, () => copyCommand(next.command)));
+
+  if (!expert && tr(next.reason) !== '') {
+    const why = document.createElement('span');
+
+    why.className = 'flow-why';
+    why.textContent = tr(next.reason);
+    nextBox.append(why);
+  }
+
+  box.append(steps, nextBox);
+}
+
+function renderLink() {
+  const box = $('block-skill');
+  const { connected, decisions, conflicts } = skill();
+  const expert = level() === 'expert';
+
+  box.replaceChildren();
+
+  if (!connected) {
+    box.className = 'block skill-off';
+    box.innerHTML = `<h2>${t('notConnectedTitle')}</h2>${expert ? '' : `<p class="note">${t('notConnectedBody')}</p>`}`;
+
+    return;
+  }
+
+  box.className = 'block skill-on';
+
+  const head = document.createElement('h2');
+  const count = decisions.filter((d) => d.chosen !== null).length;
+
+  head.textContent = t('linkTitle');
+  box.append(head);
+
+  const line = document.createElement('p');
+
+  line.className = 'link-line';
+  line.innerHTML = `<b>forge.json</b> · ${app.state.blueprint?.name ?? ''} · ${t('decidedCount', { n: count, total: decisions.length })}`;
+  box.append(line);
+
+  if (conflicts.length > 0) {
+    const warn = document.createElement('p');
+
+    warn.className = 'link-warn';
+    warn.textContent = `${t('conflictsTitle')}: ${conflicts.join(' ')}`;
+    box.append(warn);
+  }
+
+  if (app.receipt !== null) {
+    const receipt = document.createElement('div');
+
+    receipt.className = 'receipt';
+    receipt.innerHTML = `<h3>${t('receiptTitle')}</h3>`;
+
+    for (const item of app.receipt) {
+      const decision = decisionById(catalog, item.id);
+      const row = document.createElement('p');
+
+      row.innerHTML = `<code>decisions.${item.id}</code> → <b>${tr(optionById(decision, item.choice).label)}</b> <span>source: lab · ${item.backend === null ? t('receiptNoEvidence') : t('receiptEvidence', { b: item.backend })}</span>`;
+      receipt.append(row);
+    }
+
+    if (!expert) receipt.append(Object.assign(document.createElement('p'), { className: 'note', textContent: `${t('receiptLive')} ${t('backToClaude')}` }));
+    box.append(receipt);
+  }
+}
+
+/** Picks up forge.json changes made outside the page (the agent running /forge decide, a CLI call). */
+async function syncState() {
+  if (app.state.offline === true || app.bench !== null) return;
+
+  const fresh = await loadState();
+
+  if (fresh.offline === true) return;
+
+  const key = JSON.stringify([fresh.blueprint, fresh.skill]);
+
+  if (key === app.syncKey) return;
+
+  const userChanged = fresh.user.level !== app.state.user.level || fresh.user.lang !== app.state.user.lang;
+
+  app.syncKey = key;
+  app.state = fresh;
+
+  if (userChanged) {
+    setLang(fresh.user.lang ?? getLang());
+    renderAll();
+  } else {
+    renderFlow();
+    renderLink();
+    renderRail();
+    renderReco();
   }
 }
 
@@ -605,7 +804,7 @@ function optionCard(decision) {
 function actions() {
   const wrap = document.createElement('div');
   const approach = app.lab.approaches.find((a) => a.id === app.approach);
-  const offline = app.state.offline === true;
+  const offline = !canWrite();
 
   wrap.className = 'reco-actions';
 
@@ -615,7 +814,7 @@ function actions() {
   const rec = button(t('useRecommended'), 'plate', offline, () => decide(pairs, evidence()));
 
   wrap.append(use, rec);
-  if (offline) wrap.append(Object.assign(document.createElement('p'), { className: 'note', textContent: t('noProject') }));
+  if (offline) wrap.append(Object.assign(document.createElement('p'), { className: 'note', textContent: skill().connected === false && app.state.offline !== true ? t('notConnectedTitle') : t('noProject') }));
 
   return wrap;
 }
@@ -650,7 +849,12 @@ function round(v) {
 async function decide(pairs, measured) {
   try {
     for (const [id, choice] of pairs) app.state = await saveDecision(id, choice, measured, null);
+
+    app.syncKey = JSON.stringify([app.state.blueprint, app.state.skill]);
+    app.receipt = pairs.map(([id, choice]) => ({ id, choice, backend: measured.results === null ? null : measured.backend }));
     toast(t('saved'));
+    renderFlow();
+    renderLink();
     renderRail();
     renderReco();
   } catch (error) {
@@ -793,6 +997,8 @@ function renderAll() {
   $('insight-title').textContent = t('insight');
   $('bench').textContent = app.bench === null ? t('bench') : t('benchRunning');
   $('project').textContent = app.state.offline === true ? t('noProject') : `${app.state.blueprint?.name ?? ''} · ${app.state.project}`;
+  renderFlow();
+  renderLink();
   renderRail();
   renderHead();
   renderParams();
@@ -804,6 +1010,7 @@ function renderAll() {
 
 async function boot() {
   app.state = await loadState();
+  app.syncKey = JSON.stringify([app.state.blueprint, app.state.skill]);
   setLang(app.state.user.lang ?? (navigator.language.toLowerCase().startsWith('it') ? 'it' : 'en'));
 
   await renderer.init();
@@ -837,6 +1044,7 @@ async function boot() {
   setInterval(() => {
     if (app.session !== null && app.bench === null) renderMetrics();
   }, 300);
+  setInterval(() => syncState().catch(() => {}), 2000);
 
   const requested = LABS.find((l) => l.id === url.searchParams.get('lab')) ?? instancing;
 

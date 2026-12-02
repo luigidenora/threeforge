@@ -140,3 +140,19 @@ test('guided users get a blocking review on stop', () => {
   assert.equal(stop.decision, 'block');
   assert.match(stop.reason, /forge-reviewer/);
 });
+
+test('nextStep follows the routing order and labSnapshot mirrors it', async () => {
+  const { nextStep, labSnapshot } = await import('../lib/context.mjs');
+  const none = nextStep({ project: null });
+
+  assert.equal(none.command, '/forge new');
+
+  const base = { undecided: [], conflicts: [], scaffolded: false, hasPackageJson: false, dirty: [] };
+
+  assert.match(nextStep({ project: { ...base, undecided: ['repetition'] } }).command, /^\/forge explore instancing$/);
+  assert.equal(nextStep({ project: base }).command, '/forge scaffold');
+  assert.equal(nextStep({ project: { ...base, hasPackageJson: true } }).command, '/forge scaffold --only-new');
+  assert.equal(nextStep({ project: { ...base, scaffolded: true, dirty: ['a.ts'] } }).command, '/forge review');
+  assert.equal(nextStep({ project: { ...base, scaffolded: true } }).command, '/forge audit');
+  assert.equal(labSnapshot(mkdtempSync(join(tmpdir(), 'forge-empty-'))).connected, false);
+});

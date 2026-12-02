@@ -26,6 +26,12 @@ Tell the user, at their level:
 
 ## While it runs
 
+The lab is wired to the skill in both directions, through `forge.json` and the same `nextStep()` the no-argument routing uses (`scripts/lib/context.mjs`):
+
+- **Skill → page.** The top bar shows the loop (Profile, Decisions n/8, Scaffold, Review, Audit) and the exact next command. The "Project decisions" list shows every decision with its choice, who made it (interview, lab, you, default) and the backend of its evidence. The page re-reads the project every 2 s, so a `forge decide` you run meanwhile appears without a reload.
+- **Page → skill.** "Use in project" writes `source: lab` plus the benchmark and its backend into `forge.json` and shows a receipt of what was written. The page never runs commands: it only shows the next one, with a copy button.
+- A lab started by hand, with no `forge.json`, is read-only: writes are refused and the page points to `/forge new`. Always start it with `forge lab`.
+
 You cannot see the page. Do not narrate what the user "will see" beyond the scene description above, and do not wait in a loop. When the user comes back:
 
 1. `forge recommend` shows decisions recorded from the lab with source `lab`; the measurements are in `forge.json` under `decisions.<id>.measured`.

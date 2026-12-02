@@ -48,7 +48,13 @@ function blueprintApi() {
     async configureServer(server) {
       const bp = await import(pathToFileURL(join(scriptsDir, 'lib', 'blueprint.mjs')).href);
       const profile = await import(pathToFileURL(join(scriptsDir, 'lib', 'profile.mjs')).href);
-      const snapshot = () => ({ project: projectDir, blueprint: bp.readBlueprint(projectDir), user: profile.readUserProfile() });
+      const context = await import(pathToFileURL(join(scriptsDir, 'lib', 'context.mjs')).href);
+      const snapshot = () => ({ project: projectDir, blueprint: bp.readBlueprint(projectDir), user: profile.readUserProfile(), skill: context.labSnapshot(projectDir) });
+      // Writes never create a forge.json: that is /forge new's job, and a lab started by hand would otherwise
+      // drop one into whatever directory it runs from.
+      const requireBlueprint = () => {
+        if (bp.readBlueprint(projectDir) === null) throw new Error('No forge.json in this project. Start with /forge new in Claude Code.');
+      };
 
       server.middlewares.use('/api', async (req, res) => {
         if (!trusted(req)) return send(res, 403, { error: 'Only the lab page may use this API.' });
@@ -59,12 +65,14 @@ function blueprintApi() {
           const body = req.method === 'POST' ? await readBody(req) : {};
 
           if (req.method === 'POST' && req.url === '/profile') {
+            requireBlueprint();
             bp.initBlueprint(projectDir, { answers: body.answers ?? {} });
 
             return send(res, 200, snapshot());
           }
 
           if (req.method === 'POST' && req.url === '/decision') {
+            requireBlueprint();
             bp.recordDecision(projectDir, body.id, body.choice, { source: 'lab', note: body.note ?? null, measured: body.measured ?? null });
 
             return send(res, 200, snapshot());
