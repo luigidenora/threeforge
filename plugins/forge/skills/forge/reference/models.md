@@ -14,47 +14,19 @@ Construct builds from a vocabulary of solids: the result is stylized (puffball c
 
 ## Models from a library
 
-Built-in sources (`forge model sources` shows their state):
+With the plugin's `forge-models` MCP tools (two calls):
 
-| Source | What | License | Key |
-| --- | --- | --- | --- |
-| `polyhaven` | Scans and models: plants, rocks, trees, props, furniture (heavy, textured) | CC0 | none |
-| `smithsonian` | Scanned museum objects; web glb at several qualities (Draco, decoded by the bake) | CC0 per object (from Open Access) | `SMITHSONIAN_API_KEY` (free, api.data.gov); without it the shared `DEMO_KEY`, heavily rate limited |
-| `sketchfab` | A large mixed library; only downloadable models with a glb | per model: CC0, CC-BY, ... | `SKETCHFAB_API_TOKEN` (download only; search is public) |
-| `polypizza` | Low-poly models (Quaternius, Kenney and many more), coherent styles per author | CC0 or CC-BY (with a ready credit line) | `POLY_PIZZA_API_KEY` (free) |
-
-NoDerivatives licenses are never accepted, even if listed: the bake modifies every model.
-
-**Choosing libraries and logging in.** The plugin ships an MCP server, `forge-models`, so this happens in Claude Code's own dialogs:
-
-- `models_setup` shows one checkbox per library and the licenses to allow, then asks for the key of each chosen library that needs one: it opens the library's key page and takes the key in a dialog field. The key is checked against the library and stored only for the user (`~/.config/three.ez/forge/credentials.json`, mode 600); it never enters the conversation, a project or a tool result.
-- `models_search` asks to log in when a chosen library still has no key; `models_login <source>` does it on demand; `models_fetch` downloads into the project.
-- Call `models_setup` the first time models are needed in a session where `forge model sources` shows libraries "missing key" or never chosen, and say in one line what it will ask.
-- The same from a terminal: `forge model sources use polyhaven,sketchfab --licenses cc0`, `forge model login sketchfab` (opens the page, asks without echoing), `forge model logout sketchfab`. An environment variable of the same name always wins over a stored key.
-
-1. `forge model search <words> [--category trees] [--use instanced|static] [--max-triangles n]` searches every enabled source at once. The cap is what the shipped LOD0 may keep (default 4,000 for instanced, 40,000 for static); sources heavier than 60× the cap are hidden. Source triangle counts are indicative: the bake measures the real ones.
+1. `models_search` with a few words (`category`, `use: instanced|static`, `max_triangles` optional). The first time, it asks the user in a dialog which libraries to use and logs in to those that need a key; the key never enters the conversation. The cap is what the shipped LOD0 may keep (4,000 instanced, 40,000 static); source triangle counts are indicative.
 2. Pick by fit, not by rank: the right size (metres are listed), a reduction factor near 1 for instanced props, the categories.
-3. `forge model fetch <provider:id> [--as <id>] [--use ...] [--max-triangles n] [--resolution 1k|2k]` downloads it into `models/<id>/`: every file checked (HTTPS, safe paths, size cap, md5), `source.json` with provenance and license, `bake.json` with the use and the cap, and `models/CREDITS.md` regenerated. Nothing is left behind if a check fails.
-4. `forge bake <id>`: LOD0 is reduced to the cap with @three.ez/simplify-geometry. A textured model is reduced in permissive mode with its UV seams kept, never sloppily (that tears the texture); if its seams stop it above the cap, the bake says so and keeps it: pick a lighter model or raise the cap. Then the LOD levels, compression and the hash, as for any model.
-5. Textures stay JPEG/PNG at the fetched resolution (KTX2 needs KTX-Software, not installed): many instances of a textured scan cost VRAM; prefer 1k for instanced props and say so in the report. Models of one kit usually ship the same images (leaves, bark, rock): the bake writes each image once and the app loads it once (below).
+3. `models_fetch` with the `provider:id` and `project_dir` (the project's absolute path; `as`, `use`, `max_triangles`, `resolution: 1k` for instanced props). It downloads into `models/<id>/` with every check, records provenance and license, regenerates `models/CREDITS.md`, then runs `forge bake <id>` for you into `public/models/<id>.glb`. Report the bake line (see Reporting). After a timeout, a failed bake or an edit to `bake.json`, run `forge bake <id>` yourself; do not fetch again. A CC-BY model must be credited where users can see it: tell the user.
 
-Licenses: only CC0 by default. To allow more, list them in `~/.config/three.ez/forge/sources.json` (`"licenses": ["CC0-1.0", "CC-BY-4.0"]`). A CC-BY model is marked "credit required" in `models/CREDITS.md`: the app must show its credit where users can see it. Tell the user when you fetch one.
+`models_setup` only when the user wants other libraries, other licenses (CC0 only by default) or to log in again. No MCP tools (another harness): `forge model search <words>`, `forge model fetch <provider:id>`, then `forge bake <id>`; setup, login and flags in [model-sources.md](model-sources.md).
 
-## Adding a model source
-
-A source is one small module, `export default { id, name, homepage, requires, search, files }`:
-
-- `search(query, { category, limit, signal, http })` returns candidates `{ id, name, license, polycount, size, categories, authors, url }` (license as an SPDX id, size in metres);
-- `files(id, { resolution, signal, http })` returns `{ files: [{ path, url, md5?, size? }], meta: { name, license, authors, url, polycount, size, resolution } }`, the main file first as `source.gltf` or `source.glb`;
-- `requires`: environment variables it needs (API keys); without them the source shows as "missing key" and is skipped.
-
-Built-in sources live in `scripts/lib/sources/providers/`; the user's own in `~/.config/three.ez/forge/sources/<id>.mjs` (trusted code: only the user puts it there). Disable one with `"disabled": ["<id>"]` in `sources.json`. Every check (HTTPS, paths, size, md5, licenses, atomic write, credits) is done by forge, never by the source, so a new source cannot skip one. `forge model sources` lists them with their state.
-
-**MCP servers** that index models (Fab MCP, Sketchfab MCPs...) plug in the same way: declare the server in `sources.json` (`"mcp": { "<id>": { "command": "...", "args": [...], "env": ["KEY_VAR"] } }`), run `forge model sources probe <id>` to see its tools and their inputs, then write a source module whose `search`/`files` call those tools through forge's MCP client (`scripts/lib/sources/mcp-client.mjs`). MCP servers and keys come only from the user's config, never from a project, and run with a minimal environment. Installing or running a third-party MCP server needs the user's OK.
-
-[Construct](https://github.com/rtmandreyev/construct) (Apache-2.0) turns a researched description into an exact, checked scene: named parts at their real size in metres, how each part is known (verified, traced, inferred), joints. forge pins one release (`forge construct --where` fetches it once, about 5 MB, and prints its skill folder) and runs it with `forge construct <command>`; nothing is installed system-wide and Construct itself never downloads anything.
+A textured model is reduced with its UV seams kept, never sloppily; if the seams stop it above the cap the bake says so: pick a lighter model or raise the cap. Textures stay JPEG/PNG (KTX2 needs KTX-Software): prefer 1k for instanced props. NoDerivatives licenses are never accepted.
 
 ## Making a Construct model
+
+[Construct](https://github.com/rtmandreyev/construct) (Apache-2.0) turns a researched description into an exact, checked scene: named parts at their real size in metres, how each part is known (verified, traced, inferred), joints. forge pins one release (`forge construct --where` fetches it once, about 5 MB, and prints its skill folder) and runs it with `forge construct <command>`; nothing is installed system-wide and Construct itself never downloads anything.
 
 1. `forge construct --where` and **read the `SKILL.md` it points to**, then the references it names for the job (`vocabulary.md` always, `composition.md` and `craft.md` for anything beyond a simple object). Follow its rules: research a named subject first, facts with their certainty, never invent precision, never choose colours in the scene.
 2. Mode: **fast** for generic props (a crate, a lamp, a pine), **masterpiece** only when the user names a subject whose likeness matters (a specific car, a landmark) and accepts the time. Announce the mode as the Construct skill says.

@@ -47,12 +47,14 @@ Requires Node.js >= 22 and npm. The lab and the bake toolchain install their pin
 /forge explore culling       open the lab on a scene
 /forge decide physics rapier change a decision (with a reason)
 /forge add physics           add a capability to a generated project
-/forge model "a street lamp"  make a model with Construct, then bake it
+/forge model "a pine tree"   from a model library (or Construct), baked to glb
 /forge bake                  bake what changed into public/models/
 /forge review | test | audit | judge
 /forge teach culling         explanation at your level, on your code
 /forge level expert          stored once per user
 ```
+
+Models from libraries go through the plugin's `forge-models` MCP server: `models_search` (the first time it asks in a dialog which libraries to use and logs you in; keys never enter the conversation), then `models_fetch`, which downloads and bakes. `models_setup` changes libraries, licenses or keys later.
 
 ## Layout
 

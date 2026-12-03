@@ -130,7 +130,7 @@ test('hooks are silent outside projects and report findings inside', () => {
   assert.match(run(['context'], { cwd: dir }).out, /Directives: (?!.*REVIEW_PENDING)/);
 });
 
-test('guided users get a blocking review on stop', () => {
+test('guided users get a blocking review on stop: inline for a small change, the reviewer agent above 3 files', () => {
   const guidedEnv = { ...env, THREE_EZ_FORGE_CONFIG_DIR: join(sandbox, 'config-guided') };
   const dir = project('p6');
   const call = (args, input) => spawnSync(process.execPath, [CLI, ...args], { cwd: dir, env: guidedEnv, input, encoding: 'utf8' });
@@ -144,7 +144,18 @@ test('guided users get a blocking review on stop', () => {
   const stop = JSON.parse(call(['hook'], JSON.stringify({ hook_event_name: 'Stop', cwd: dir })).stdout);
 
   assert.equal(stop.decision, 'block');
-  assert.match(stop.reason, /forge-reviewer/);
+  assert.match(stop.reason, /review them yourself/);
+  assert.doesNotMatch(stop.reason, /forge-reviewer/, 'no sub-agent for one file');
+
+  for (const name of ['c', 'd', 'e']) {
+    writeFileSync(join(dir, `src/${name}.ts`), `export const ${name} = 1;\n`);
+    call(['hook'], JSON.stringify({ hook_event_name: 'PostToolUse', cwd: dir, tool_input: { file_path: join(dir, `src/${name}.ts`) } }));
+  }
+
+  const big = JSON.parse(call(['hook'], JSON.stringify({ hook_event_name: 'Stop', cwd: dir })).stdout);
+
+  assert.match(big.reason, /4 source file\(s\)/);
+  assert.match(big.reason, /forge-reviewer/);
 });
 
 test('nextStep follows the routing order and labSnapshot mirrors it', async () => {

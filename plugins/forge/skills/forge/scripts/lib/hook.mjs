@@ -105,6 +105,8 @@ function onStop(input) {
   if (onStopBake(root, evaluation)) return;
 
   const mode = evaluation.blueprint.automation?.reviewOnStop ?? 'remind';
+  /** Up to this many files a review needs no sub-agent (reference/review.md). */
+  const SMALL_REVIEW = 3;
   const state = readState(root);
 
   if (mode === 'off' || state.dirty.length === 0) return;
@@ -120,7 +122,9 @@ function onStop(input) {
   if (mode === 'block') {
     emit({
       decision: 'block',
-      reason: `forge: ${state.dirty.length} source file(s) changed since the last review (${list}). Follow /forge review: run the forge-reviewer agent on them, apply its material fixes, have forge-test-writer cover new behavior, run the tests, then run "forge mark-reviewed". If the user explicitly said to skip review this time, run "forge mark-reviewed" and stop.`
+      reason: `forge: ${state.dirty.length} source file(s) changed since the last review (${list}). ${state.dirty.length <= SMALL_REVIEW
+        ? 'A small change: run "forge check" on them, review them yourself against floor.md and the decisions, fix what is material, run the tests'
+        : 'Follow /forge review (the forge-reviewer agent, its material fixes, the tests)'}, then run "forge mark-reviewed". If the user explicitly said to skip review this time, run "forge mark-reviewed" and stop.`
     });
 
     return;

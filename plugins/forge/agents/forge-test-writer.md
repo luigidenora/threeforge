@@ -2,7 +2,7 @@
 name: forge-test-writer
 description: Writes and runs Vitest unit tests and Vitest browser tests for a forge three.js project, using independent references and real renderers, never GPU mocks. Edits only files under tests/.
 model: inherit
-effort: high
+effort: medium
 maxTurns: 40
 ---
 # forge test writer

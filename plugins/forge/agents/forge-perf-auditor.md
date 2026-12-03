@@ -3,7 +3,7 @@ name: forge-perf-auditor
 description: Measures a forge three.js app (browser test budgets, optional Chrome DevTools trace) and attributes its frame cost to decisions and floor rules, with the backend named for every number. Does not edit code.
 disallowedTools: Write, Edit, NotebookEdit
 model: inherit
-effort: high
+effort: medium
 maxTurns: 35
 ---
 # forge performance auditor

@@ -548,8 +548,9 @@ test('Poly Pizza: the key travels as X-Auth-Token, the triangle range is asked f
 const SERVER = join(dirname(fileURLToPath(import.meta.url)), '..', 'mcp', 'models-server.mjs');
 
 /** A scripted MCP client: initializes with or without dialogs and answers each elicitation from `answers`, in order. */
-function mcpSession({ dialogs = true, answers = [], env = {} } = {}) {
+function mcpSession({ dialogs = true, answers = [], env = {}, cwd = sandbox } = {}) {
   const child = spawn(process.execPath, [SERVER], {
+    cwd,
     env: { ...process.env, THREE_EZ_FORGE_CONFIG_DIR: config, THREE_EZ_FORGE_POLYHAVEN_API: base, THREE_EZ_FORGE_SKETCHFAB_API: `${base}/sf`, THREE_EZ_FORGE_SMITHSONIAN_3D_API: `${base}/si3d`, THREE_EZ_FORGE_SMITHSONIAN_OA_API: `${base}/sioa`, THREE_EZ_FORGE_POLYPIZZA_API: `${base}/pp`, SKETCHFAB_API_TOKEN: '', POLY_PIZZA_API_KEY: '', ...env }
   });
   const waiting = new Map();
@@ -590,6 +591,7 @@ function mcpSession({ dialogs = true, answers = [], env = {} } = {}) {
     asked,
     ready: call('initialize', { protocolVersion: '2025-11-25', capabilities: dialogs ? { elicitation: { form: {}, url: {} } } : {}, clientInfo: { name: 'test', version: '1' } }),
     tool: async (name, args = {}) => (await call('tools/call', { name, arguments: args })).result,
+    tools: async () => (await call('tools/list', {})).result.tools.map((t) => t.name),
     close: () => child.kill()
   };
 }
@@ -641,7 +643,7 @@ test('MCP: a wrong key is refused and not stored; a client without dialogs gets 
 
   await mcp.ready;
 
-  const refused = await mcp.tool('models_login', { source: 'sketchfab' });
+  const refused = await mcp.tool('models_setup', { login: 'sketchfab' });
 
   mcp.close();
   assert.match(refused.content[0].text, /refused the key/);
@@ -651,10 +653,48 @@ test('MCP: a wrong key is refused and not stored; a client without dialogs gets 
 
   await plain.ready;
 
-  const hint = await plain.tool('models_login', { source: 'sketchfab' });
+  const hint = await plain.tool('models_setup', { login: 'sketchfab' });
 
   plain.close();
   assert.match(hint.content[0].text, /forge model login sketchfab/);
+});
+
+test('MCP: three tools; the first search asks for the libraries once, a dismissed dialog keeps the defaults', async () => {
+  rmSync(join(config, 'sources.json'), { force: true });
+
+  const mcp = mcpSession({ answers: [{ action: 'cancel' }] });
+
+  await mcp.ready;
+  assert.deepEqual((await mcp.tools()).sort(), ['models_fetch', 'models_search', 'models_setup']);
+
+  const first = await mcp.tool('models_search', { query: 'rock', sources: ['polyhaven'] });
+
+  assert.equal(mcp.asked.length, 1);
+  assert.ok('polyhaven' in mcp.asked[0].requestedSchema.properties, 'the library dialog, before the first search');
+  assert.ok(!first.isError, first.content[0].text);
+  assert.ok(existsSync(join(config, 'sources.json')), 'a dismissed dialog is remembered');
+
+  await mcp.tool('models_search', { query: 'rock', sources: ['polyhaven'] });
+  mcp.close();
+  assert.equal(mcp.asked.length, 1, 'never asked again');
+  writeFileSync(join(config, 'sources.json'), JSON.stringify({ licenses: ['CC0-1.0'] }));
+});
+
+test('MCP: models_fetch downloads and bakes in one call; outside a project it asks for project_dir', async () => {
+  const dir = project('mcp-fetch');
+  const mcp = mcpSession({ dialogs: false });
+
+  await mcp.ready;
+
+  const lost = await mcp.tool('models_fetch', { ref: 'polyhaven:rock_scan' });
+  const done = await mcp.tool('models_fetch', { ref: 'polyhaven:rock_scan', project_dir: dir, as: 'rock', max_triangles: 1200 });
+
+  mcp.close();
+  assert.equal(lost.isError, true);
+  assert.match(lost.content[0].text, /project_dir/);
+  assert.ok(!done.isError, done.content[0].text);
+  assert.equal(done.structuredContent.baked, true, done.content[0].text);
+  assert.ok(existsSync(join(dir, 'public/models/rock.glb')), 'the baked file is there');
 });
 
 test('CLI: login checks and stores a key for this user only, logout removes it, sources use picks the libraries', async () => {

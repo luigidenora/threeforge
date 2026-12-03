@@ -1,6 +1,6 @@
 # No-argument routing
 
-The user typed `/forge` with nothing else: they are asking "what should I do now?". Setup already ran `forge context`; run `forge context --json` once if you need the structured signals. Lead with the **2-3 highest-value next commands**, each with the exact command and a one-line reason drawn from the signals, then show the Commands table from SKILL.md grouped by category. Never auto-run anything.
+The user typed `/forge` with nothing else: they are asking "what should I do now?". The forge context printed at session start may be stale: run `forge context --json` once if files changed since then or you need the structured signals. Lead with the **2-3 highest-value next commands**, each with the exact command and a one-line reason drawn from the signals, then the Commands table from SKILL.md. Never auto-run anything.
 
 Reason over the directives:
 

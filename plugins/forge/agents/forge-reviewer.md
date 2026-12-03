@@ -3,7 +3,7 @@ name: forge-reviewer
 description: Reviews changed three.js / WebGPU code against the project's recorded decisions (forge.json, docs/decisions), the forge floor and AGENTS.md, returning a disposition and an ordered list of material fixes. Read-only.
 disallowedTools: Write, Edit, NotebookEdit
 model: inherit
-effort: high
+effort: medium
 maxTurns: 30
 ---
 # forge reviewer
