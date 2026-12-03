@@ -88,6 +88,9 @@ function modelConfig(model) {
   if (config.lod !== undefined && config.lod !== false && !(Array.isArray(config.lod) && config.lod.every((r) => typeof r === 'number' && r > 0 && r < 1))) {
     throw new Error(`${model.id}/bake.json: "lod" is false or a list of ratios between 0 and 1.`);
   }
+  if (config.maxTriangles !== undefined && !(Number.isInteger(config.maxTriangles) && config.maxTriangles >= 12)) {
+    throw new Error(`${model.id}/bake.json: "maxTriangles" is a whole number of triangles (at least 12).`);
+  }
 
   return config;
 }
@@ -107,7 +110,8 @@ export function bakeOptions(model, picks = {}) {
     lod,
     wire: config.wire ?? 'none',
     glass: config.glass ?? (use === 'instanced' ? 'alpha' : 'transmission'),
-    minSaving: typeof config.minSaving === 'number' ? config.minSaving : 0.3
+    minSaving: typeof config.minSaving === 'number' ? config.minSaving : 0.3,
+    maxTriangles: config.maxTriangles ?? null
   };
 }
 

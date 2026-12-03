@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "forge-models": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/skills/forge/scripts/mcp/models-server.mjs"]
+    }
+  }
+}

@@ -2,7 +2,7 @@ import type { BufferGeometry, Material, Mesh, Object3D, Texture } from 'three';
 import type { App } from './app';
 import { Assets } from './assets';
 
-/** One part of a baked model: the geometry of each LOD level and the material it is drawn with. */
+/** One part of a baked model: its geometry at each LOD level it has, from LOD0, and the material it is drawn with. */
 export interface ModelPart {
   readonly name: string;
   readonly levels: readonly BufferGeometry[];
@@ -14,7 +14,7 @@ export interface BakedModel {
   readonly id: string;
   /** LOD0..n as they are in the file, ready for THREE.LOD; just the scene when the model has no levels. */
   readonly levels: readonly Object3D[];
-  /** One entry per material, each with one geometry per level: what InstancedMesh2 and BatchedMesh take. */
+  /** One entry per material, each with its geometries from LOD0 on (a part may have fewer levels than the model). */
   readonly parts: readonly ModelPart[];
 }
 
@@ -161,9 +161,13 @@ export async function loadBakedModel(app: App, id: string): Promise<BakedModel> 
     const part = parts[p];
     const geometries: BufferGeometry[] = [];
 
+    // A part the bake simplified away at a far level simply has fewer levels: its last one stays drawn farther out.
+    // Never repeat a geometry: InstancedMesh2 refuses the same geometry twice in one LOD list.
     for (let level = 0, ll = levels.length; level < ll; level++) {
-      // A part a coarser level dropped keeps the previous level's geometry (every part has its level 0).
-      geometries.push(part.levels[level] ?? geometries[level - 1]);
+      const geometry = part.levels[level];
+
+      if (geometry === undefined || geometry === geometries[geometries.length - 1]) break;
+      geometries.push(geometry);
     }
 
     result.push({ name: part.name, levels: geometries, material: part.material });

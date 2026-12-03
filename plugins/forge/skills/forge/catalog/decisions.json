@@ -1018,12 +1018,12 @@
         {
           "id": "gltf",
           "label": {
-            "en": "Model files baked by forge (Construct or editor glTF)",
-            "it": "File di modello bakeati da forge (Construct o glTF da editor)"
+            "en": "Model files baked by forge (library, Construct or editor glTF)",
+            "it": "File di modello bakeati da forge (libreria, Construct o glTF da editor)"
           },
           "summary": {
-            "en": "Each model is a source in models/<id>/ (a Construct scene the agent writes, or a glb from an editor), baked once by forge bake into public/models/<id>.glb: one mesh per material, LOD levels, meshopt compression. The app loads the baked file with one shared GLTFLoader (Meshopt + KTX2); nothing is rebuilt or simplified at runtime.",
-            "it": "Ogni modello è una sorgente in models/<id>/ (una scena Construct scritta dall'agente, o un glb da editor), bakeata una volta da forge bake in public/models/<id>.glb: una mesh per materiale, livelli LOD, compressione meshopt. L'app carica il file bakeato con un GLTFLoader condiviso (Meshopt + KTX2); a runtime non si ricostruisce né si semplifica nulla."
+            "en": "Each model is a source in models/<id>/ (a model fetched from a library such as Poly Haven, a Construct scene the agent writes, or a glb from an editor), baked once by forge bake into public/models/<id>.glb: one mesh per material, LOD levels, meshopt compression. The app loads the baked file with one shared GLTFLoader (Meshopt + KTX2); nothing is rebuilt or simplified at runtime.",
+            "it": "Ogni modello è una sorgente in models/<id>/ (un modello preso da una libreria come Poly Haven, una scena Construct scritta dall'agente, o un glb da editor), bakeata una volta da forge bake in public/models/<id>.glb: una mesh per materiale, livelli LOD, compressione meshopt. L'app carica il file bakeato con un GLTFLoader condiviso (Meshopt + KTX2); a runtime non si ricostruisce né si semplifica nulla."
           },
           "tradeoffs": {
             "en": "Baking needs Python 3.10+ and git once (Construct) and runs only for models whose inputs changed. Baked files are committed, so the app builds without either. Textures stay PNG/JPEG unless KTX-Software is installed.",

@@ -45,7 +45,7 @@ When signals contradict the stored level (an "expert" asking what a draw call is
 | `decide <decision> [option]` | Decide | Record or change a decision with its reason; refresh ADRs | [reference/decide.md](reference/decide.md) |
 | `scaffold` | Build | Generate the project from the blueprint (`--only-new` on existing code) | [reference/scaffold.md](reference/scaffold.md) |
 | `add <capability>` | Build | Add physics, BVH queries, LOD, assets, post... to a generated project | [reference/scaffold.md](reference/scaffold.md#add) |
-| `model <description>` | Build | Make a model with Construct (researched, checked, real size) into `models/<id>/`, then bake it | [reference/models.md](reference/models.md) |
+| `model <description>` | Build | Find it in a model library (Poly Haven, Smithsonian 3D, Sketchfab, Poly Pizza: the user picks which and logs in through the `forge-models` MCP dialogs) or make it with Construct, into `models/<id>/`, then bake it | [reference/models.md](reference/models.md) |
 | `bake [ids]` | Build | Bake model sources into `public/models/<id>.glb`: only what changed, LOD with simplify-geometry when the source has none | [reference/models.md](reference/models.md#the-bake) |
 | `review [paths]` | Evaluate | Detector + `forge-reviewer` against the decisions; apply fixes | [reference/review.md](reference/review.md) |
 | `test [target]` | Evaluate | `forge-test-writer` covers behavior with independent references | [reference/test.md](reference/test.md) |
@@ -61,7 +61,7 @@ Routing:
 - **Explicit or clearly implied command:** load its reference and follow it.
 - **A question about a trade-off** ("BVH or Rapier?", "is BatchedMesh faster than InstancedMesh2 on WebGPU?"): answer from [reference/topics/](reference/topics/) and the catalog at the user's level, cite the deciding facts, and offer the matching lab scene in one line. Do not start the lab unasked.
 - **General three.js work in a forge project:** read floor.md, follow AGENTS.md and the decisions; if the work contradicts a decision, stop and route through `decide` instead of drifting.
-- **The app needs an object** (a prop, a vehicle, a building, a creature): it is a model, made with `model` and loaded from its baked file, never assembled from primitives in code.
+- **The app needs an object** (a prop, a vehicle, a building, a creature): it is a model, loaded from its baked file, never assembled from primitives in code. When it must look good, search a library first (`forge model search`); use Construct for prototypes, made-to-measure things and what no library has. Keep one look per project.
 
 ## Topics
 

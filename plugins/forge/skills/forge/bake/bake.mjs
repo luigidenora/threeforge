@@ -5,7 +5,8 @@ import { readFileSync } from 'node:fs';
 import { Logger, NodeIO, Primitive } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions';
 import { clearNodeTransform, dedup, flatten, join, prune, quantize, reorder, unpartition, weld } from '@gltf-transform/functions';
-import { simplifyGeometryLOD, simplifyReady } from '@three.ez/simplify-geometry';
+import { simplifyGeometry, simplifyGeometryLOD, simplifyReady } from '@three.ez/simplify-geometry';
+import draco3d from 'draco3dgltf';
 import { MeshoptEncoder } from 'meshoptimizer';
 import { BufferAttribute, BufferGeometry } from 'three';
 
@@ -14,10 +15,13 @@ const notes = [];
 
 await MeshoptEncoder.ready;
 
-const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
+// Draco is read (Smithsonian and other libraries ship it) and never written: the output is meshopt.
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'draco3d.decoder': await draco3d.createDecoderModule() });
 const doc = (await io.read(job.input)).setLogger(new Logger(Logger.Verbosity.ERROR));
 const root = doc.getRoot();
 const scene = root.getDefaultScene() ?? root.listScenes()[0];
+
+for (const ext of root.listExtensionsUsed()) if (ext.extensionName === 'KHR_draco_mesh_compression') ext.dispose();
 
 function triangles(document) {
   let count = 0;
@@ -181,7 +185,7 @@ function meshTriangles(nodes) {
 const levels = levelGroups === null
   ? [{ ratio: 1, triangles: triangles(doc) }]
   : levelGroups.map((group, i) => ({ ratio: i === 0 ? 1 : null, triangles: meshTriangles([group]) }));
-const base = levels[0].triangles;
+
 // Below this a simplified level saves fewer triangles than its extra draw call costs.
 const MIN_LOD_TRIANGLES = 300;
 const wantsLod = levelGroups === null && Array.isArray(job.lod) && job.lod.length > 0 && job.use !== 'animated';
@@ -202,22 +206,97 @@ function toThree(prim) {
   return geometry;
 }
 
+/** Whether the primitive's material samples a texture: only then do its UVs matter (Construct exports UVs without textures). */
+function isTextured(prim) {
+  const m = prim.getMaterial();
+
+  return m !== null && (m.getBaseColorTexture() ?? m.getNormalTexture() ?? m.getMetallicRoughnessTexture() ?? m.getOcclusionTexture() ?? m.getEmissiveTexture()) !== null;
+}
+
+/** Attribute weights for the simplifier, naming only attributes the geometry has (it refuses a missing one, even at weight 0). */
+function weightsFor(geometry, { normal, uv }) {
+  const weights = {};
+
+  if (normal > 0 && geometry.getAttribute('normal') !== undefined) weights.normal = normal;
+  if (uv > 0 && geometry.getAttribute('uv') !== undefined) weights.uv = uv;
+
+  return weights;
+}
+
 function accessorFrom(attribute, buffer) {
   return doc.createAccessor().setType(ACCESSOR_TYPE[attribute.itemSize]).setArray(attribute.array).setNormalized(attribute.normalized).setBuffer(buffer);
 }
 
-if (wantsLod && base < MIN_LOD_TRIANGLES) notes.push(`no LOD levels: ${base} triangles is under ${MIN_LOD_TRIANGLES}, a level would cost more than it saves`);
+/* ---------- triangle cap: a heavy source (a scan) is reduced once, here, before its levels are made ---------- */
 
-if (wantsLod && base >= MIN_LOD_TRIANGLES) {
+if (Number.isInteger(job.maxTriangles) && levels[0].triangles > job.maxTriangles) {
+  if (levelGroups !== null) {
+    notes.push(`over the ${job.maxTriangles}-triangle cap, but the source brings its own LOD levels: kept as authored`);
+  } else {
+    await simplifyReady();
+
+    const before = levels[0].triangles;
+    const ratio = job.maxTriangles / before;
+    let mode = 'regular';
+
+    for (const node of scene.listChildren()) {
+      for (const prim of node.getMesh()?.listPrimitives() ?? []) {
+        const geometry = toThree(prim);
+        const hasUv = isTextured(prim) && geometry.getAttribute('uv') !== undefined;
+        const weights = weightsFor(geometry, { normal: hasUv ? 0.5 : 1, uv: hasUv ? 1 : 0 });
+        const target = (geometry.getIndex().count / 3) * ratio;
+        let result = simplifyGeometry(geometry, { ratio, error: 1, vertices: 'compact', optimizeMemory: false, attributes: weights });
+
+        if (result.geometry.getIndex().count / 3 > target * 1.3) {
+          if (hasUv) {
+            // Scans have fragmented UVs: the regular simplifier stops at every seam. Permissive collapses across
+            // attribute discontinuities while keeping UV seams in place, so the texture never smears. Never sloppy
+            // on a textured model: it ignores UVs and tears the texture apart.
+            const permissive = simplifyGeometry(geometry, { ratio, error: 1, vertices: 'compact', optimizeMemory: false, attributes: weights, permissive: true, protectSeams: ['uv'] });
+
+            if (permissive.geometry.getIndex().count >= 3 && permissive.geometry.getIndex().count < result.geometry.getIndex().count) {
+              result = permissive;
+              mode = 'permissive, UV seams kept';
+            }
+          } else {
+            const sloppy = simplifyGeometry(geometry, { ratio, error: 1, sloppy: true, vertices: 'compact', optimizeMemory: false });
+
+            if (sloppy.geometry.getIndex().count >= 3 && sloppy.geometry.getIndex().count < result.geometry.getIndex().count) {
+              result = sloppy;
+              mode = 'sloppy';
+            }
+          }
+        }
+
+        const buffer = root.listBuffers()[0] ?? doc.createBuffer();
+
+        for (const semantic of prim.listSemantics()) prim.setAttribute(semantic, accessorFrom(result.geometry.getAttribute(THREE_NAME[semantic] ?? semantic), buffer));
+        prim.setIndices(accessorFrom(result.geometry.getIndex(), buffer));
+      }
+    }
+
+    levels[0].triangles = triangles(doc);
+    notes.push(`LOD0 reduced from ${before.toLocaleString('en')} to ${levels[0].triangles.toLocaleString('en')} triangles (cap ${job.maxTriangles.toLocaleString('en')}, ${mode})`);
+    if (levels[0].triangles > job.maxTriangles * 1.3) notes.push(`LOD0 stays above the cap: its UV seams cannot be collapsed without tearing the texture; pick a lighter model or raise maxTriangles`);
+  }
+}
+
+if (wantsLod && levels[0].triangles < MIN_LOD_TRIANGLES) notes.push(`no LOD levels: ${levels[0].triangles} triangles is under ${MIN_LOD_TRIANGLES}, a level would cost more than it saves`);
+
+if (wantsLod && levels[0].triangles >= MIN_LOD_TRIANGLES) {
   await simplifyReady();
 
   const meshNodes = scene.listChildren().filter((node) => node.getMesh() !== null);
   const simplified = [];
+  const sloppyLevels = new Set();
+  const permissiveLevels = new Set();
 
   for (const node of meshNodes) {
     for (const prim of node.getMesh().listPrimitives()) {
       const geometry = toThree(prim);
-      const weights = { normal: geometry.getAttribute('normal') === undefined ? 0 : 1, uv: geometry.getAttribute('uv') === undefined ? 0 : 0.5 };
+      const textured = isTextured(prim) && geometry.getAttribute('uv') !== undefined;
+      const weights = weightsFor(geometry, { normal: 1, uv: textured ? 0.5 : 0 });
+
       // Far levels may deviate more: the error bound grows as the target ratio shrinks.
       const results = simplifyGeometryLOD(geometry, job.lod.map((ratio) => ({ ratio, error: Math.min(0.1, 0.005 / ratio) })), {
         // Each level gets its own compact vertex buffer: meshopt reorders every primitive for its own fetch order,
@@ -227,6 +306,28 @@ if (wantsLod && base >= MIN_LOD_TRIANGLES) {
         attributes: weights
       });
 
+      // A model made of many separate shells (Construct builds parts as closed solids) cannot collapse far under a
+      // topology-preserving simplifier. A level that misses its target by half or more is redone with the sloppy
+      // simplifier, which merges disconnected parts; far levels are small on screen, where that is invisible.
+      const baseTriangles = geometry.getIndex().count / 3;
+
+      for (let k = 1; k < results.length; k++) {
+        const ratio = job.lod[k - 1];
+
+        if (results[k].geometry.getIndex().count / 3 <= baseTriangles * ratio * 1.5) continue;
+
+        // Textured parts keep their UV seams (permissive); untextured ones may merge shells (sloppy).
+        const retry = textured
+          ? simplifyGeometry(geometry, { ratio, error: 1, vertices: 'compact', optimizeMemory: false, attributes: weights, permissive: true, protectSeams: ['uv'] })
+          : simplifyGeometry(geometry, { ratio, error: 1, sloppy: true, vertices: 'compact', optimizeMemory: false });
+
+        // A part simplified to nothing would leave an empty buffer: keep the regular level for it instead.
+        if (retry.geometry.getIndex().count >= 3 && retry.geometry.getIndex().count < results[k].geometry.getIndex().count) {
+          results[k] = retry;
+          (textured ? permissiveLevels : sloppyLevels).add(k);
+        }
+      }
+
       simplified.push({ node, prim, results });
     }
   }
@@ -234,7 +335,7 @@ if (wantsLod && base >= MIN_LOD_TRIANGLES) {
   // A level that does not drop a real share of the previous one costs memory and a draw call for nothing.
   const minSaving = job.minSaving ?? 0.3;
   const kept = [];
-  let previous = base;
+  let previous = levels[0].triangles;
 
   for (let k = 1; k <= job.lod.length; k++) {
     let count = 0;
@@ -250,6 +351,9 @@ if (wantsLod && base >= MIN_LOD_TRIANGLES) {
     levels.push({ ratio: job.lod[k - 1], triangles: count });
     previous = count;
   }
+
+  for (const k of sloppyLevels) if (kept.includes(k)) notes.push(`LOD ratio ${job.lod[k - 1]} simplified sloppy (the model is many separate shells)`);
+  for (const k of permissiveLevels) if (kept.includes(k)) notes.push(`LOD ratio ${job.lod[k - 1]} simplified permissive, UV seams kept`);
 
   if (kept.length > 0) {
     const buffer = root.listBuffers()[0] ?? doc.createBuffer();
@@ -285,6 +389,11 @@ if (wantsLod && base >= MIN_LOD_TRIANGLES) {
         }
 
         const level = results[k].geometry;
+        const previous = results[kept[i - 1] ?? 0].geometry;
+
+        // Nothing left, or nothing simplified for this part at this level: the part keeps its previous level.
+        if (level.getIndex().count < 3 || level.getIndex().count >= previous.getIndex().count) return;
+
         const levelPrim = doc.createPrimitive().setMaterial(prim.getMaterial()).setIndices(accessorFrom(level.getIndex(), buffer));
 
         for (const semantic of semantics) levelPrim.setAttribute(semantic, accessorFrom(level.getAttribute(THREE_NAME[semantic] ?? semantic), buffer));

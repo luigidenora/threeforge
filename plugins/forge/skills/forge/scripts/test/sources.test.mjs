@@ -1,0 +1,687 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { after, before, test } from 'node:test';
+import { readBakedInfo } from '../lib/bake.mjs';
+
+const CLI = join(dirname(fileURLToPath(import.meta.url)), '..', 'cli.mjs');
+const sandbox = mkdtempSync(join(process.env.THREE_EZ_FORGE_TEST_TMP ?? tmpdir(), 'forge-sources-test-'));
+const config = join(sandbox, 'config');
+const files = new Map();
+let server;
+let base;
+
+/* ---------- glTF fixtures, built here: a textured scan with fragmented UVs, and a model with a tiny second part ---------- */
+
+const PNG_1x1 = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000' + '1f15c4890000000d49444154789c63f8cfc0f01f0005000201' + 'e2b3d0b50000000049454e44ae426082', 'hex');
+
+function grid(n, { islands = 0, lift = (x, z) => Math.sin(x * 3) * Math.cos(z * 2) * 0.05 } = {}) {
+  const positions = [];
+  const normals = [];
+  const uvs = [];
+  const indices = [];
+  const vertex = (x, z, u, v) => {
+    positions.push(x, lift(x, z), z);
+    normals.push(0, 1, 0);
+    uvs.push(u, v);
+
+    return positions.length / 3 - 1;
+  };
+
+  if (islands > 0) {
+    // Every `islands`×`islands` block of quads is its own UV island: seams everywhere, like a scan's atlas.
+    for (let bi = 0; bi < n; bi += islands) {
+      for (let bj = 0; bj < n; bj += islands) {
+        const index = new Map();
+        const at = (i, j) => {
+          const key = `${i},${j}`;
+
+          if (!index.has(key)) index.set(key, vertex(i / n, j / n, (i - bi) / islands, (j - bj) / islands));
+
+          return index.get(key);
+        };
+
+        for (let i = bi; i < Math.min(n, bi + islands); i++) {
+          for (let j = bj; j < Math.min(n, bj + islands); j++) indices.push(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j), at(i + 1, j + 1), at(i, j + 1));
+        }
+      }
+    }
+  } else {
+    for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) vertex(i / n, j / n, i / n, j / n);
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < n; j++) {
+        const a = i * (n + 1) + j;
+
+        indices.push(a, a + n + 1, a + n + 2, a, a + n + 2, a + 1);
+      }
+    }
+  }
+
+  return { positions: new Float32Array(positions), normals: new Float32Array(normals), uvs: new Float32Array(uvs), indices: new Uint32Array(indices) };
+}
+
+/** A glTF with one mesh per entry of `parts` ({ geometry, material: { name, texture } }) and its .bin, as served files. */
+function gltf(name, parts) {
+  const chunks = [];
+  const views = [];
+  const accessors = [];
+  const meshes = [];
+  const materials = [];
+  let offset = 0;
+  const add = (array, type, componentType, target, minmax) => {
+    const bytes = Buffer.from(array.buffer, array.byteOffset, array.byteLength);
+
+    chunks.push(bytes);
+    views.push({ buffer: 0, byteOffset: offset, byteLength: bytes.length, target });
+    offset += bytes.length;
+    accessors.push({ bufferView: views.length - 1, componentType, count: array.length / { VEC3: 3, VEC2: 2, SCALAR: 1 }[type], type, ...minmax });
+
+    return accessors.length - 1;
+  };
+  const textured = parts.some((p) => p.material.texture);
+
+  for (const part of parts) {
+    const g = part.geometry;
+    const min = [Infinity, Infinity, Infinity];
+    const max = [-Infinity, -Infinity, -Infinity];
+
+    for (let i = 0; i < g.positions.length; i++) {
+      min[i % 3] = Math.min(min[i % 3], g.positions[i]);
+      max[i % 3] = Math.max(max[i % 3], g.positions[i]);
+    }
+
+    const attributes = { POSITION: add(g.positions, 'VEC3', 5126, 34962, { min, max }), NORMAL: add(g.normals, 'VEC3', 5126, 34962), TEXCOORD_0: add(g.uvs, 'VEC2', 5126, 34962) };
+    const indices = add(g.indices, 'SCALAR', 5125, 34963);
+
+    materials.push({ name: part.material.name, pbrMetallicRoughness: part.material.texture ? { baseColorTexture: { index: 0 } } : { baseColorFactor: [0.5, 0.5, 0.5, 1] } });
+    meshes.push({ name: part.material.name, primitives: [{ attributes, indices, material: materials.length - 1 }] });
+  }
+
+  const bin = Buffer.concat(chunks);
+  const json = {
+    asset: { version: '2.0' },
+    scene: 0,
+    scenes: [{ nodes: meshes.map((_, i) => i) }],
+    nodes: meshes.map((m, i) => ({ name: m.name, mesh: i })),
+    meshes,
+    materials,
+    accessors,
+    bufferViews: views,
+    buffers: [{ byteLength: bin.length, uri: `${name}.bin` }],
+    ...(textured ? { images: [{ uri: 'textures/t.png' }], textures: [{ source: 0 }] } : {})
+  };
+
+  return { gltf: Buffer.from(JSON.stringify(json)), bin, textured };
+}
+
+function publish(slug, model, extra = {}) {
+  const md5 = (b) => createHash('md5').update(b).digest('hex');
+  const include = { [`${slug}.bin`]: { url: `${base}/dl/${slug}/${slug}.bin`, md5: md5(model.bin), size: model.bin.length } };
+
+  files.set(`/dl/${slug}/main.gltf`, model.gltf);
+  files.set(`/dl/${slug}/${slug}.bin`, model.bin);
+
+  if (model.textured) {
+    files.set(`/dl/${slug}/t.png`, PNG_1x1);
+    include['textures/t.png'] = { url: `${base}/dl/${slug}/t.png`, md5: md5(PNG_1x1), size: PNG_1x1.length };
+  }
+
+  return { slug, files: { gltf: { '1k': { gltf: { url: `${base}/dl/${slug}/main.gltf`, md5: md5(model.gltf), size: model.gltf.length, include, ...extra } } } } };
+}
+
+const catalogue = {};
+const fileIndex = {};
+const seen = { sketchfabAuth: null, polypizzaAuth: null, polypizzaTricount: null };
+
+/** The same model as a .glb (one buffer, no textures), as Sketchfab, Smithsonian and Poly Pizza serve them. */
+function glb(model) {
+  const json = JSON.parse(model.gltf.toString());
+
+  delete json.buffers[0].uri;
+
+  let text = Buffer.from(JSON.stringify(json));
+
+  text = Buffer.concat([text, Buffer.alloc((4 - (text.length % 4)) % 4, 0x20)]);
+
+  const bin = Buffer.concat([model.bin, Buffer.alloc((4 - (model.bin.length % 4)) % 4)]);
+  const header = Buffer.alloc(12);
+  const chunk = (data, type) => {
+    const h = Buffer.alloc(8);
+
+    h.writeUInt32LE(data.length, 0);
+    h.write(type, 4, 'ascii');
+
+    return Buffer.concat([h, data]);
+  };
+  const body = Buffer.concat([chunk(text, 'JSON'), chunk(bin, 'BIN\0')]);
+
+  header.write('glTF', 0, 'ascii');
+  header.writeUInt32LE(2, 4);
+  header.writeUInt32LE(12 + body.length, 8);
+
+  return Buffer.concat([header, body]);
+}
+
+function register(slug, model, meta, extra) {
+  const entry = publish(slug, model, extra);
+
+  catalogue[slug] = { name: meta.name, categories: meta.categories ?? ['rocks'], polycount: meta.polycount, dimensions: [1000, 500, 800], authors: { 'Test Author': 'All' } };
+  fileIndex[slug] = entry.files;
+}
+
+before(async () => {
+  server = createServer((req, res) => {
+    const url = new URL(req.url, 'http://x');
+    const send = (body, type = 'application/json') => {
+      res.writeHead(200, { 'Content-Type': type });
+      res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
+    };
+
+    if (url.pathname === '/search') return send({ results: Object.keys(catalogue).filter((s) => s.includes(url.searchParams.get('q').split(' ')[0])).map((slug) => ({ slug, score: 0.9 })) });
+    if (url.pathname === '/assets') return send(catalogue);
+    if (url.pathname.startsWith('/info/')) return send(catalogue[url.pathname.slice(6)]);
+    if (url.pathname.startsWith('/files/')) return send(fileIndex[url.pathname.slice(7)]);
+    if (files.has(url.pathname)) return send(files.get(url.pathname), 'application/octet-stream');
+
+    // Sketchfab
+    if (url.pathname === '/sf/v3/search') {
+      const license = url.searchParams.get('license');
+      const all = [
+        { uid: 'sfcc0', name: 'Pine CC0', license: { label: 'CC0 Public Domain' }, isDownloadable: true, archives: { glb: { faceCount: 32 } }, faceCount: 32, user: { displayName: 'Ana' }, viewerUrl: 'https://sketchfab.com/3d-models/pine-sfcc0', categories: [{ name: 'Nature & plants' }] },
+        { uid: 'sfby', name: 'Pine BY', license: { label: 'CC Attribution' }, isDownloadable: true, archives: { glb: { faceCount: 32 } }, user: { displayName: 'Bo' }, viewerUrl: 'https://sketchfab.com/3d-models/pine-sfby' },
+        { uid: 'sfnd', name: 'Pine ND', license: { label: 'CC Attribution-NoDerivs' }, isDownloadable: true, archives: { glb: { faceCount: 32 } }, user: { displayName: 'Cy' }, viewerUrl: 'https://sketchfab.com/3d-models/pine-sfnd' },
+        { uid: 'sfnoglb', name: 'Pine zip only', license: { label: 'CC0 Public Domain' }, isDownloadable: true, archives: { glb: null }, user: { displayName: 'Di' } }
+      ];
+
+      return send({ results: license === 'cc0' ? all.filter((m) => m.license.label === 'CC0 Public Domain') : all });
+    }
+    if (url.pathname === '/sf/v3/me') {
+      if (req.headers.authorization !== 'Token good-token') {
+        res.writeHead(401);
+
+        return res.end('{}');
+      }
+
+      return send({ username: 'ana' });
+    }
+    if (url.pathname.startsWith('/sf/v3/models/') && url.pathname.endsWith('/download')) {
+      seen.sketchfabAuth = req.headers.authorization ?? null;
+      if (req.headers.authorization !== 'Token test-token') {
+        res.writeHead(401);
+
+        return res.end('{}');
+      }
+
+      return send({ glb: { url: `${base}/dl/sf/pine.glb`, size: files.get('/dl/sf/pine.glb').length, expires: 300 } });
+    }
+    if (url.pathname.startsWith('/sf/v3/models/')) return send({ uid: 'sfcc0', name: 'Pine CC0', license: { label: 'CC0 Public Domain' }, user: { displayName: 'Ana' }, viewerUrl: 'https://sketchfab.com/3d-models/pine-sfcc0', archives: { glb: { faceCount: 32 } } });
+
+    // Smithsonian 3D and Open Access
+    if (url.pathname === '/si3d/api/v1.0/content/file/search') {
+      const pkg = (id, title, names) => names.map((n) => ({ title, content: { file_type: 'glb', model_url: `3d_package:${id}`, quality: n.q, uri: `${base}/dl/si/${id}-${n.t}-${n.q}.glb` } }));
+
+      return send({ rows: [...pkg('aaa-111', 'Fossil skull', [{ q: 'thumb', t: '20k' }, { q: 'low', t: '150k' }, { q: 'medium', t: '500k' }]), ...pkg('bbb-222', 'Restricted vase', [{ q: 'thumb', t: '20k' }])] });
+    }
+    if (url.pathname === '/sioa/openaccess/api/v1.0/search') {
+      const q = url.searchParams.get('q');
+      const access = q.includes('aaa-111') ? 'CC0' : 'Usage conditions apply';
+
+      return send({ response: { rows: [{ content: { descriptiveNonRepeating: { metadata_usage: { access }, record_link: 'https://collections.si.edu/x', data_source: 'NMNH' } } }] } });
+    }
+    if (url.pathname.startsWith('/dl/si/')) return send(files.get('/dl/sf/pine.glb'), 'model/gltf-binary');
+
+    // Poly Pizza
+    if (url.pathname.startsWith('/pp/search/')) {
+      seen.polypizzaAuth = req.headers['x-auth-token'] ?? null;
+      seen.polypizzaTricount = url.searchParams.get('tricount');
+
+      return send({ cursor: null, results: [
+        { ID: 'pp1', Title: 'Toon pine', Licence: 'CC0 1.0', 'Tri Count': 32, Category: 'Nature', Creator: { Username: 'quat' }, Download: `${base}/dl/sf/pine.glb`, Tags: ['tree'] },
+        { ID: 'pp2', Title: 'Toon rock', Licence: 'CC-BY 3.0', 'Tri Count': 32, Creator: { Username: 'kay' }, Download: `${base}/dl/sf/pine.glb`, Tags: ['rock'], Attribution: '"Toon rock" by kay' }
+      ] });
+    }
+    if (url.pathname.startsWith('/pp/model/')) return send({ ID: 'pp2', Title: 'Toon rock', Licence: 'CC-BY 3.0', 'Tri Count': 32, Creator: { Username: 'kay' }, Download: `${base}/dl/sf/pine.glb`, Attribution: '"Toon rock" by kay' });
+
+    res.writeHead(404);
+    res.end();
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  base = `http://127.0.0.1:${server.address().port}`;
+
+  files.set('/dl/sf/pine.glb', glb(gltf('pine', [{ geometry: grid(4), material: { name: 'needles' } }])));
+  register('rock_scan', gltf('rock_scan', [{ geometry: grid(60, { islands: 6 }), material: { name: 'scan', texture: true } }]), { name: 'Rock scan', polycount: 7200 });
+  register('rock_parts', gltf('rock_parts', [{ geometry: grid(40), material: { name: 'big' } }, { geometry: grid(1, { lift: () => 0.3 }), material: { name: 'small' } }]), { name: 'Rock parts', polycount: 3202 });
+  register('rock_heavy', gltf('rock_heavy', [{ geometry: grid(4), material: { name: 'm' } }]), { name: 'Rock heavy', polycount: 9_000_000 });
+  register('rock_corrupt', gltf('rock_corrupt', [{ geometry: grid(4), material: { name: 'm' } }]), { name: 'Rock corrupt', polycount: 32 });
+  files.set('/dl/rock_corrupt/rock_corrupt.bin', Buffer.from('tampered'));
+  register('rock_escape', gltf('rock_escape', [{ geometry: grid(4), material: { name: 'm' } }]), { name: 'Rock escape', polycount: 32 });
+  fileIndex.rock_escape.gltf['1k'].gltf.include['../../outside.txt'] = { url: `${base}/dl/rock_escape/rock_escape.bin`, size: 4 };
+});
+
+after(() => server.close());
+
+function forge(args, { cwd = sandbox, env = {} } = {}) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [CLI, ...args], {
+      cwd,
+      env: {
+        ...process.env,
+        THREE_EZ_FORGE_CONFIG_DIR: config,
+        THREE_EZ_FORGE_POLYHAVEN_API: base,
+        THREE_EZ_FORGE_SKETCHFAB_API: `${base}/sf`,
+        THREE_EZ_FORGE_SMITHSONIAN_3D_API: `${base}/si3d`,
+        THREE_EZ_FORGE_SMITHSONIAN_OA_API: `${base}/sioa`,
+        THREE_EZ_FORGE_POLYPIZZA_API: `${base}/pp`,
+        SKETCHFAB_API_TOKEN: '',
+        POLY_PIZZA_API_KEY: '',
+        ...env
+      }
+    });
+    let out = '';
+    let err = '';
+
+    child.stdout.on('data', (d) => (out += d));
+    child.stderr.on('data', (d) => (err += d));
+    child.on('close', (code) => resolve({ code, out, err }));
+  });
+}
+
+function project(name) {
+  const dir = join(sandbox, name);
+
+  mkdirSync(dir, { recursive: true });
+
+  return dir;
+}
+
+function glbJson(file) {
+  const b = readFileSync(file);
+
+  return JSON.parse(b.toString('utf8', 20, 20 + b.readUInt32LE(12)));
+}
+
+test('search reads the catalogue, hides sources too heavy for the cap, and names where results come from', async () => {
+  const r = await forge(['model', 'search', 'rock', '--max-triangles', '1000']);
+
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /polyhaven:rock_scan/);
+  assert.doesNotMatch(r.out, /rock_heavy/, '9M triangles is over 60× the cap');
+  assert.match(r.out, /heavier match\(es\) hidden/);
+  assert.match(r.out, /Rock scan: https:\/\/polyhaven.com\/a\/rock_scan/, 'each result names its source and links its page');
+});
+
+test('fetch downloads, checks and records a model; the bake keeps a textured scan off the sloppy path', async () => {
+  const dir = project('scan');
+  const f = await forge(['model', 'fetch', 'polyhaven:rock_scan', '--as', 'rock', '--max-triangles', '1200'], { cwd: dir });
+
+  assert.equal(f.code, 0, f.err);
+  assert.ok(existsSync(join(dir, 'models/rock/source.gltf')));
+  assert.ok(existsSync(join(dir, 'models/rock/textures/t.png')));
+
+  const provenance = JSON.parse(readFileSync(join(dir, 'models/rock/source.json'), 'utf8'));
+
+  assert.equal(provenance.license, 'CC0-1.0');
+  assert.equal(provenance.attributionRequired, false);
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'models/rock/bake.json'), 'utf8')), { use: 'instanced', maxTriangles: 1200 });
+  assert.match(readFileSync(join(dir, 'models/CREDITS.md'), 'utf8'), /Rock scan/);
+
+  const b = await forge(['bake', '--json'], { cwd: dir });
+  const [report] = JSON.parse(b.out);
+
+  assert.equal(report.outcome, 'baked', b.out + b.err);
+  assert.ok(report.levels[0].triangles < 7200, 'LOD0 reduced');
+  assert.ok(report.notes.some((n) => /LOD0 reduced/.test(n)));
+  assert.ok(!report.notes.some((n) => /sloppy/.test(n)), `a textured model never takes the sloppy path: ${report.notes.join(' | ')}`);
+});
+
+test('a part that cannot simplify is never repeated across levels and never left empty', async () => {
+  const dir = project('parts');
+
+  assert.equal((await forge(['model', 'fetch', 'polyhaven:rock_parts', '--as', 'parts', '--use', 'static', '--resolution', '1k'], { cwd: dir })).code, 0);
+  writeFileSync(join(dir, 'models/parts/bake.json'), '{ "use": "static", "lod": [0.25, 0.06] }\n');
+
+  const b = await forge(['bake', '--json'], { cwd: dir });
+  const [report] = JSON.parse(b.out);
+
+  assert.equal(report.outcome, 'baked', b.out + b.err);
+  assert.ok(report.levels.length > 1, 'the big part gets levels');
+
+  const json = glbJson(join(dir, 'public/models/parts.glb'));
+  const seen = new Map();
+
+  for (const node of json.nodes) {
+    if (!/^LOD\d+$/.test(node.name ?? '')) continue;
+
+    const stack = [...(node.children ?? [])];
+
+    while (stack.length > 0) {
+      const child = json.nodes[stack.pop()];
+
+      stack.push(...(child.children ?? []));
+      if (child.mesh === undefined) continue;
+
+      for (const prim of json.meshes[child.mesh].primitives) {
+        const material = json.materials[prim.material].name;
+        const key = `${material}:${prim.indices}`;
+
+        assert.ok(json.accessors[prim.indices].count >= 3, `${node.name} ${material}: empty primitive`);
+        assert.ok(!seen.has(key), `${material} repeats the same geometry in ${seen.get(key)} and ${node.name}`);
+        seen.set(key, node.name);
+      }
+    }
+  }
+
+  assert.equal(readBakedInfo(join(dir, 'public/models/parts.glb')).use, 'static');
+});
+
+test('a corrupted download, an unsafe path or an over-size model leaves nothing behind', async () => {
+  const dir = project('failures');
+  const corrupt = await forge(['model', 'fetch', 'polyhaven:rock_corrupt'], { cwd: dir });
+
+  assert.notEqual(corrupt.code, 0);
+  assert.match(corrupt.err, /md5 does not match/);
+  assert.ok(!existsSync(join(dir, 'models/rock-corrupt')));
+
+  const escape = await forge(['model', 'fetch', 'polyhaven:rock_escape'], { cwd: dir });
+
+  assert.notEqual(escape.code, 0);
+  assert.match(escape.err, /unsafe file path/);
+  assert.ok(!existsSync(join(dir, 'outside.txt')));
+
+  const big = await forge(['model', 'fetch', 'polyhaven:rock_scan', '--max-download-mb', '0.0001'], { cwd: dir });
+
+  assert.notEqual(big.code, 0);
+  assert.match(big.err, /over --max-download-mb/);
+  assert.ok(!existsSync(join(dir, 'models/rock-scan')));
+});
+
+test('your own sources: a failing one is a note, a keyed one waits for its key, CC-BY needs your opt-in and a credit', async () => {
+  const sources = join(config, 'sources');
+
+  mkdirSync(sources, { recursive: true });
+  writeFileSync(join(sources, 'broken.mjs'), "export default { id: 'broken', name: 'Broken', search() { throw new Error('down for maintenance'); }, files() { throw new Error('no'); } };\n");
+  writeFileSync(join(sources, 'keyed.mjs'), "export default { id: 'keyed', name: 'Keyed', requires: ['FORGE_TEST_KEY'], async search() { return []; }, async files() { return {}; } };\n");
+  writeFileSync(join(sources, 'byshop.mjs'), `export default {
+  id: 'byshop', name: 'BY Shop',
+  async search() { return [{ id: 'rock', name: 'BY rock', license: 'CC-BY-4.0', polycount: 32, url: 'https://example.invalid/rock' }]; },
+  async files() { return { files: [{ path: 'source.gltf', url: '${base}/dl/rock_corrupt/main.gltf' }, { path: 'rock_corrupt.bin', url: '${base}/dl/rock_parts/rock_parts.bin' }], meta: { name: 'BY rock', license: 'CC-BY-4.0', authors: ['Someone'], url: 'https://example.invalid/rock' } }; }
+};\n`);
+
+  const list = await forge(['model', 'sources']);
+
+  assert.match(list.out, /broken\s+enabled/);
+  assert.match(list.out, /keyed\s+missing key/);
+
+  const search = await forge(['model', 'search', 'rock']);
+
+  assert.equal(search.code, 0, search.err);
+  assert.match(search.out, /note: Broken: down for maintenance/);
+  assert.match(search.out, /polyhaven:rock_scan/, 'the other sources still answer');
+  assert.match(search.out, /hidden for their license/);
+  assert.doesNotMatch(search.out, /byshop:rock/);
+
+  const refused = await forge(['model', 'fetch', 'byshop:rock'], { cwd: project('by') });
+
+  assert.notEqual(refused.code, 0);
+  assert.match(refused.err, /not in your allowed licenses/);
+
+  writeFileSync(join(config, 'sources.json'), JSON.stringify({ licenses: ['CC0-1.0', 'CC-BY-4.0'] }));
+
+  const allowed = await forge(['model', 'search', 'rock']);
+
+  assert.match(allowed.out, /byshop:rock/);
+});
+
+test('an MCP server from your sources.json can be probed for its tools', async () => {
+  const fake = join(sandbox, 'fake-mcp.mjs');
+
+  writeFileSync(fake, `import { createInterface } from 'node:readline';
+const rl = createInterface({ input: process.stdin });
+rl.on('line', (line) => {
+  const m = JSON.parse(line);
+  if (m.id === undefined) return;
+  const reply = (result) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result }) + '\\n');
+  if (m.method === 'initialize') reply({ protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'fake', version: '1' } });
+  else if (m.method === 'tools/list') reply({ tools: [{ name: 'search_models', description: 'Search CC0 models', inputSchema: { type: 'object', properties: { query: { type: 'string' } } } }] });
+});
+`);
+  writeFileSync(join(config, 'sources.json'), JSON.stringify({ licenses: ['CC0-1.0'], mcp: { fakelib: { command: process.execPath, args: [fake] } } }));
+
+  const list = await forge(['model', 'sources']);
+
+  assert.match(list.out, /fakelib\s+probe only/);
+
+  const probe = await forge(['model', 'sources', 'probe', 'fakelib']);
+
+  assert.equal(probe.code, 0, probe.err);
+  assert.match(probe.out, /search_models: Search CC0 models/);
+  assert.match(probe.out, /"query"/);
+});
+
+test('Sketchfab: CC0 by default, NoDerivatives never, zip-only models skipped, the token only on the download call', async () => {
+  writeFileSync(join(config, 'sources.json'), JSON.stringify({ licenses: ['CC0-1.0'] }));
+
+  const off = await forge(['model', 'sources']);
+
+  assert.match(off.out, /sketchfab\s+missing key/);
+
+  const env = { SKETCHFAB_API_TOKEN: 'test-token' };
+  const cc0 = await forge(['model', 'search', 'pine', '--source', 'sketchfab'], { env });
+
+  assert.match(cc0.out, /sketchfab:sfcc0/);
+  assert.doesNotMatch(cc0.out, /sfby|sfnd|sfnoglb/);
+
+  writeFileSync(join(config, 'sources.json'), JSON.stringify({ licenses: ['CC0-1.0', 'CC-BY-4.0', 'CC-BY-ND-4.0'] }));
+
+  const wide = await forge(['model', 'search', 'pine', '--source', 'sketchfab'], { env });
+
+  assert.match(wide.out, /sketchfab:sfby/);
+  assert.doesNotMatch(wide.out, /sketchfab:sfnd/, 'NoDerivatives never fits: the bake modifies models');
+
+  const dir = project('sketchfab');
+  const f = await forge(['model', 'fetch', 'sketchfab:sfcc0', '--as', 'pine'], { cwd: dir, env });
+
+  assert.equal(f.code, 0, f.err);
+  assert.equal(seen.sketchfabAuth, 'Token test-token');
+  assert.ok(existsSync(join(dir, 'models/pine/source.glb')));
+  assert.equal(JSON.parse(readFileSync(join(dir, 'models/pine/source.json'), 'utf8')).license, 'CC0-1.0');
+  assert.equal((await forge(['bake'], { cwd: dir })).code, 0);
+  writeFileSync(join(config, 'sources.json'), JSON.stringify({ licenses: ['CC0-1.0'] }));
+});
+
+test('Smithsonian 3D: CC0 from Open Access, restricted packages hidden, the glb quality picked for the cap', async () => {
+  const { pickFile, trianglesFromName } = await import('../lib/sources/providers/smithsonian.mjs');
+  const qualities = [{ url: 'a-20k-thumb.glb', triangles: 20000 }, { url: 'a-150k-low.glb', triangles: 150000 }, { url: 'a-500k-medium.glb', triangles: 500000 }];
+
+  assert.equal(trianglesFromName('whale-mpc-675-150k-1024-low.glb'), 150000);
+  assert.equal(pickFile(qualities, 4000).triangles, 20000, 'nothing within 4× of a small cap: the lightest');
+  assert.equal(pickFile(qualities, 40000).triangles, 150000, 'the most detailed within 4× of the cap');
+
+  const search = await forge(['model', 'search', 'skull', '--source', 'smithsonian']);
+
+  assert.equal(search.code, 0, search.err);
+  assert.match(search.out, /smithsonian:aaa-111/);
+  assert.match(search.out, /Fossil skull/);
+  assert.doesNotMatch(search.out, /bbb-222/, 'not CC0: hidden');
+  assert.match(search.out, /hidden for their license/);
+
+  const dir = project('smithsonian');
+  const f = await forge(['model', 'fetch', 'smithsonian:aaa-111', '--as', 'skull', '--use', 'static'], { cwd: dir });
+
+  assert.equal(f.code, 0, f.err);
+
+  const p = JSON.parse(readFileSync(join(dir, 'models/skull/source.json'), 'utf8'));
+
+  assert.equal(p.license, 'CC0-1.0');
+  assert.equal(p.polycount, 150000, 'static cap 40,000: the 150k web glb');
+});
+
+test('Poly Pizza: the key travels as X-Auth-Token, the triangle range is asked for, CC-BY needs your opt-in', async () => {
+  const env = { POLY_PIZZA_API_KEY: 'pp-key' };
+  const sources = await forge(['model', 'sources'], { env });
+
+  assert.match(sources.out, /polypizza\s+enabled/);
+
+  const search = await forge(['model', 'search', 'toon', '--source', 'polypizza', '--max-triangles', '1000'], { env });
+
+  assert.equal(seen.polypizzaAuth, 'pp-key');
+  assert.equal(seen.polypizzaTricount, '0-60000');
+  assert.match(search.out, /polypizza:pp1/);
+  assert.doesNotMatch(search.out, /polypizza:pp2/);
+
+  writeFileSync(join(config, 'sources.json'), JSON.stringify({ licenses: ['CC0-1.0', 'CC-BY-3.0'] }));
+
+  const dir = project('polypizza');
+  const f = await forge(['model', 'fetch', 'polypizza:pp2', '--as', 'rock'], { cwd: dir, env });
+
+  assert.equal(f.code, 0, f.err);
+  assert.match(f.out, /the app must credit it/);
+  assert.match(readFileSync(join(dir, 'models/CREDITS.md'), 'utf8'), /must show their credit[\s\S]*Toon rock[\s\S]*\*\*yes: show it in the app\*\*/);
+  writeFileSync(join(config, 'sources.json'), JSON.stringify({ licenses: ['CC0-1.0'] }));
+});
+
+const SERVER = join(dirname(fileURLToPath(import.meta.url)), '..', 'mcp', 'models-server.mjs');
+
+/** A scripted MCP client: initializes with or without dialogs and answers each elicitation from `answers`, in order. */
+function mcpSession({ dialogs = true, answers = [], env = {} } = {}) {
+  const child = spawn(process.execPath, [SERVER], {
+    env: { ...process.env, THREE_EZ_FORGE_CONFIG_DIR: config, THREE_EZ_FORGE_POLYHAVEN_API: base, THREE_EZ_FORGE_SKETCHFAB_API: `${base}/sf`, THREE_EZ_FORGE_SMITHSONIAN_3D_API: `${base}/si3d`, THREE_EZ_FORGE_SMITHSONIAN_OA_API: `${base}/sioa`, THREE_EZ_FORGE_POLYPIZZA_API: `${base}/pp`, SKETCHFAB_API_TOKEN: '', POLY_PIZZA_API_KEY: '', ...env }
+  });
+  const waiting = new Map();
+  const asked = [];
+  let buffer = '';
+  let id = 1;
+
+  child.stdout.on('data', (chunk) => {
+    buffer += chunk;
+
+    let nl;
+
+    while ((nl = buffer.indexOf('\n')) >= 0) {
+      const message = JSON.parse(buffer.slice(0, nl));
+
+      buffer = buffer.slice(nl + 1);
+      if (message.method === 'elicitation/create') {
+        asked.push(message.params);
+
+        const answer = answers.shift() ?? { action: 'cancel' };
+
+        child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: message.id, result: answer })}\n`);
+      } else if (waiting.has(message.id)) {
+        waiting.get(message.id)(message);
+        waiting.delete(message.id);
+      }
+    }
+  });
+
+  const call = (method, params) => new Promise((resolvePromise) => {
+    const n = id++;
+
+    waiting.set(n, resolvePromise);
+    child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: n, method, params })}\n`);
+  });
+
+  return {
+    asked,
+    ready: call('initialize', { protocolVersion: '2025-11-25', capabilities: dialogs ? { elicitation: { form: {}, url: {} } } : {}, clientInfo: { name: 'test', version: '1' } }),
+    tool: async (name, args = {}) => (await call('tools/call', { name, arguments: args })).result,
+    close: () => child.kill()
+  };
+}
+
+test('MCP: choose the libraries in a dialog, then log in to the chosen one that needs a key; the key never comes back', async () => {
+  rmSync(join(config, 'credentials.json'), { force: true });
+  writeFileSync(join(config, 'sources.json'), JSON.stringify({ licenses: ['CC0-1.0'] }));
+
+  const mcp = mcpSession({
+    answers: [
+      { action: 'accept', content: { polyhaven: true, smithsonian: false, sketchfab: true, polypizza: false, licenses: 'CC0 only' } },
+      { action: 'accept' },
+      { action: 'accept', content: { key: 'good-token' } }
+    ]
+  });
+
+  await mcp.ready;
+
+  const result = await mcp.tool('models_setup');
+  const body = result.content[0].text;
+
+  mcp.close();
+  assert.equal(mcp.asked[0].mode, 'form');
+  assert.ok('sketchfab' in mcp.asked[0].requestedSchema.properties, 'one checkbox per library');
+  assert.equal(mcp.asked[1].mode, 'url');
+  assert.equal(mcp.asked[1].url, 'https://sketchfab.com/settings/password');
+  assert.match(body, /Logged in to Sketchfab as ana/);
+  assert.doesNotMatch(body + JSON.stringify(result), /good-token/, 'the key never enters a tool result');
+
+  const credentials = join(config, 'credentials.json');
+
+  assert.equal(statSync(credentials).mode & 0o777, 0o600);
+  assert.equal(JSON.parse(readFileSync(credentials, 'utf8')).SKETCHFAB_API_TOKEN, 'good-token');
+  const disabled = JSON.parse(readFileSync(join(config, 'sources.json'), 'utf8')).disabled;
+
+  assert.ok(disabled.includes('smithsonian') && disabled.includes('polypizza'), 'unchecked libraries are disabled');
+  assert.ok(!disabled.includes('sketchfab') && !disabled.includes('polyhaven'), 'checked libraries stay enabled');
+
+  const list = await forge(['model', 'sources']);
+
+  assert.match(list.out, /sketchfab\s+enabled/, 'the stored key enables Sketchfab for the CLI too');
+  assert.match(list.out, /smithsonian\s+disabled/);
+});
+
+test('MCP: a wrong key is refused and not stored; a client without dialogs gets the terminal command', async () => {
+  rmSync(join(config, 'credentials.json'), { force: true });
+
+  const mcp = mcpSession({ answers: [{ action: 'accept' }, { action: 'accept', content: { key: 'bad-token' } }] });
+
+  await mcp.ready;
+
+  const refused = await mcp.tool('models_login', { source: 'sketchfab' });
+
+  mcp.close();
+  assert.match(refused.content[0].text, /refused the key/);
+  assert.ok(!existsSync(join(config, 'credentials.json')) || !readFileSync(join(config, 'credentials.json'), 'utf8').includes('bad-token'));
+
+  const plain = mcpSession({ dialogs: false });
+
+  await plain.ready;
+
+  const hint = await plain.tool('models_login', { source: 'sketchfab' });
+
+  plain.close();
+  assert.match(hint.content[0].text, /forge model login sketchfab/);
+});
+
+test('CLI: login checks and stores a key for this user only, logout removes it, sources use picks the libraries', async () => {
+  rmSync(join(config, 'credentials.json'), { force: true });
+
+  const loginRun = await new Promise((resolvePromise) => {
+    const child = spawn(process.execPath, [CLI, 'model', 'login', 'sketchfab'], { env: { ...process.env, THREE_EZ_FORGE_CONFIG_DIR: config, THREE_EZ_FORGE_SKETCHFAB_API: `${base}/sf`, SKETCHFAB_API_TOKEN: '' } });
+    let out = '';
+
+    child.stdout.on('data', (d) => (out += d));
+    child.on('close', (code) => resolvePromise({ code, out }));
+    child.stdin.end('good-token\n');
+  });
+
+  assert.equal(loginRun.code, 0);
+  assert.match(loginRun.out, /Logged in to Sketchfab as ana/);
+  assert.doesNotMatch(loginRun.out, /good-token/);
+
+  const use = await forge(['model', 'sources', 'use', 'polyhaven,sketchfab', '--licenses', 'cc0,cc-by']);
+
+  assert.match(use.out, /CC0-1.0, CC-BY-4.0/);
+  assert.match(use.out, /polypizza\s+disabled/);
+  assert.match(use.out, /sketchfab\s+enabled/);
+
+  const out = await forge(['model', 'logout', 'sketchfab']);
+
+  assert.match(out.out, /Removed the stored Sketchfab key/);
+  assert.match((await forge(['model', 'sources'])).out, /sketchfab\s+missing key/);
+  writeFileSync(join(config, 'sources.json'), JSON.stringify({ licenses: ['CC0-1.0'] }));
+});

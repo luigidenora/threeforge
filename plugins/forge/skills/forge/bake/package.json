@@ -8,6 +8,7 @@
     "@gltf-transform/extensions": "4.5.1",
     "@gltf-transform/functions": "4.5.1",
     "@three.ez/simplify-geometry": "1.0.0",
+    "draco3dgltf": "1.5.7",
     "meshoptimizer": "1.3.0",
     "three": "0.186.1"
   }

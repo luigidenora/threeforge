@@ -9,6 +9,8 @@ import { detectPaths, formatFindings } from './lib/detect.mjs';
 import { runHook } from './lib/hook.mjs';
 import { bake, formatBake } from './lib/bake.mjs';
 import { CONSTRUCT, constructStatus, ensureConstruct, findPython, runConstruct } from './lib/construct.mjs';
+import { connectMcp } from './lib/sources/mcp-client.mjs';
+import { chooseSources, DEFAULT_CAP, fetchModel, formatSearch, listSources, login, logout, searchModels, settings, writeCredits } from './lib/sources/registry.mjs';
 import { parsePort, startLab, stopLab } from './lib/lab.mjs';
 import { findProjectRoot, loadCatalog, pluginVersion } from './lib/paths.mjs';
 import { LEVELS, readUserProfile, writeUserProfile } from './lib/profile.mjs';
@@ -37,6 +39,21 @@ Usage: forge <command> [options]
                                        Bake models/<id>/ (Construct scene or source.glb) into
                                        public/models/<id>.glb: only what changed; --check writes
                                        nothing and fails when a model is stale
+  model search <query...> [--category c] [--use instanced|static] [--max-triangles n]
+               [--source a,b] [--limit n] [--json]
+                                       Search every enabled model source (Poly Haven built in) for
+                                       models light enough to reduce to the triangle cap
+  model fetch <provider:id> [--as id] [--use instanced|static|animated] [--max-triangles n]
+              [--resolution 1k|2k|4k|8k] [--max-download-mb n] [--force]
+                                       Download a model into models/<id>/ (checked), with source.json,
+                                       bake.json and models/CREDITS.md; then forge bake
+  model sources [use <ids> [--licenses cc0|cc0,cc-by]] [probe <id>]
+                                       List the model sources and their state; choose which to use;
+                                       probe an MCP server from your sources.json to see its tools
+  model login <source> | model logout <source>
+                                       Store (or remove) a source's API key for this user: opens its
+                                       key page, asks without echoing, checks it with the source
+  model credits                        Rewrite models/CREDITS.md from every source.json
   construct <args...> | construct --where
                                        Run the pinned Construct (${CONSTRUCT.tag}); --where prints its
                                        skill folder (SKILL.md, references)
@@ -141,6 +158,48 @@ function printCatalog(flags) {
     console.log(`${d.id} — ${text(d.question, l)}${d.lab === null ? '' : `  (lab: ${d.lab})`}`);
     for (const o of d.options) console.log(`  ${o.id}: ${text(o.label, l)}`);
   }
+}
+
+/** A secret from the terminal without echo, or the first line of stdin when it is not a terminal. */
+function readSecret(prompt) {
+  return new Promise((resolvePromise) => {
+    const input = process.stdin;
+
+    if (!input.isTTY) {
+      let data = '';
+
+      input.setEncoding('utf8');
+      input.on('data', (chunk) => (data += chunk));
+      input.on('end', () => resolvePromise(data.split('\n')[0].trim()));
+
+      return;
+    }
+
+    process.stderr.write(prompt);
+    input.setRawMode(true);
+    input.setEncoding('utf8');
+
+    let value = '';
+    const onData = (char) => {
+      if (char === '\r' || char === '\n' || char === '\u0004') {
+        input.setRawMode(false);
+        input.pause();
+        input.off('data', onData);
+        process.stderr.write('\n');
+        resolvePromise(value.trim());
+      } else if (char === '\u0003') {
+        input.setRawMode(false);
+        process.exit(130);
+      } else if (char === '\u007f') {
+        value = value.slice(0, -1);
+      } else {
+        value += char;
+      }
+    };
+
+    input.on('data', onData);
+    input.resume();
+  });
 }
 
 function doctor() {
@@ -285,6 +344,124 @@ async function main() {
       if (results.some((r) => r.outcome === 'failed' || (flags.check === true && r.outcome !== 'fresh'))) process.exitCode = 1;
 
       return;
+    }
+    case 'model': {
+      const [action, ...rest] = positional;
+      const root = projectDir(flags);
+      const use = typeof flags.use === 'string' ? flags.use : 'instanced';
+      const cap = typeof flags['max-triangles'] === 'string' ? Number(flags['max-triangles']) : DEFAULT_CAP[use] ?? DEFAULT_CAP.instanced;
+
+      if (action === 'search') {
+        if (rest.length === 0) throw new Error('Usage: forge model search <query...>');
+
+        const result = await searchModels(rest.join(' '), {
+          category: typeof flags.category === 'string' ? flags.category : null,
+          maxTriangles: cap,
+          limit: typeof flags.limit === 'string' ? Number(flags.limit) : 8,
+          only: typeof flags.source === 'string' ? flags.source.split(',') : null
+        });
+
+        console.log(flags.json === true ? JSON.stringify(result, null, 2) : formatSearch(result));
+
+        return;
+      }
+
+      if (action === 'fetch') {
+        if (rest.length !== 1) throw new Error('Usage: forge model fetch <provider:id> [--as id]');
+
+        const result = await fetchModel(root, rest[0], {
+          id: typeof flags.as === 'string' ? flags.as : null,
+          use,
+          maxTriangles: typeof flags['max-triangles'] === 'string' ? Number(flags['max-triangles']) : null,
+          resolution: typeof flags.resolution === 'string' ? flags.resolution : null,
+          maxDownloadMb: typeof flags['max-download-mb'] === 'string' ? Number(flags['max-download-mb']) : 200,
+          force: flags.force === true,
+          log: (m) => console.error(m)
+        });
+
+        const p = result.provenance;
+
+        console.log(`Fetched ${p.name} from ${p.source} (${p.url}, ${p.license}${p.attributionRequired ? ': the app must credit it, see models/CREDITS.md' : ''}) into models/${result.id}/: ${(result.bytes / 1048576).toFixed(1)} MB, ${p.polycount?.toLocaleString('en') ?? '?'} source triangles, cap ${result.cap.toLocaleString('en')}.\nNext: forge bake ${result.id}`);
+
+        return;
+      }
+
+      if (action === 'sources' && rest[0] === 'use') {
+        const licenses = typeof flags.licenses === 'string' ? flags.licenses.split(',').map((l) => ({ cc0: 'CC0-1.0', 'cc-by': 'CC-BY-4.0' })[l.trim().toLowerCase()] ?? l.trim()) : null;
+
+        await chooseSources({ use: rest[1] === undefined ? null : rest[1].split(','), licenses });
+
+        const { config, rows } = await listSources();
+
+        console.log(`Allowed licenses: ${config.licenses.join(', ')}`);
+        for (const r of rows) console.log(`${r.id.padEnd(14)} ${r.state}`);
+
+        return;
+      }
+
+      if (action === 'login' || action === 'logout') {
+        const id = rest[0];
+
+        if (id === undefined) throw new Error(`Usage: forge model ${action} <source>`);
+        if (action === 'logout') {
+          const r = await logout(id);
+
+          console.log(`Removed the stored ${r.source} key (${r.keyName}).${r.stillInEnvironment ? ` ${r.keyName} is still set in your environment.` : ''}`);
+
+          return;
+        }
+
+        const { rows } = await listSources();
+        const source = rows.find((r) => r.id === id && r.module !== null);
+
+        if (source === undefined || typeof source.module.keyName !== 'string') throw new Error(`No model source "${id}" with a key.`);
+        if (process.stdin.isTTY && source.module.keyUrl) {
+          console.error(`${source.module.keyHelp ?? ''}\nOpening ${source.module.keyUrl}`);
+          spawnSync(process.platform === 'darwin' ? 'open' : 'xdg-open', [source.module.keyUrl], { stdio: 'ignore' });
+        }
+
+        const key = await readSecret(`${source.name} key: `);
+        const r = await login(id, key);
+
+        console.log(`Logged in to ${r.source}${r.who && r.who !== 'ok' ? ` as ${r.who}` : ''}: key stored for you only (${r.keyName}).`);
+
+        return;
+      }
+
+      if (action === 'sources' && rest[0] === 'probe') {
+        const server = settings().mcp[rest[1]];
+
+        if (server === undefined) throw new Error(`No MCP server "${rest[1]}" in your sources.json ("mcp": { "<id>": { "command": ..., "args": [...], "env": ["KEY_VAR"] } }).`);
+
+        const client = connectMcp(server);
+
+        try {
+          const tools = await client.listTools();
+
+          console.log(flags.json === true ? JSON.stringify(tools, null, 2) : tools.map((t) => `${t.name}: ${(t.description ?? '').split('\n')[0]}\n  input: ${JSON.stringify(t.inputSchema?.properties ?? {})}`).join('\n'));
+        } finally {
+          client.close();
+        }
+
+        return;
+      }
+
+      if (action === 'sources') {
+        const { config, rows } = await listSources();
+
+        console.log(`Allowed licenses: ${config.licenses.join(', ')}\n`);
+        for (const r of rows) console.log(`${r.id.padEnd(14)} ${r.state.padEnd(12)} ${r.origin.padEnd(9)} ${r.name}${r.note ? `  (${r.note})` : ''}`);
+
+        return;
+      }
+
+      if (action === 'credits') {
+        console.log(writeCredits(root) ?? 'No library models (no models/*/source.json).');
+
+        return;
+      }
+
+      throw new Error('Usage: forge model search <query...> | forge model fetch <provider:id> | forge model sources [probe <id>] | forge model credits');
     }
     case 'construct': {
       if (flags.where === true) {
