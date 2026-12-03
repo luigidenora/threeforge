@@ -25,6 +25,8 @@ interface PartBuilder {
 }
 
 const pipelines = new WeakMap<App, Assets>();
+/** Resources already registered for disposal, per app: models share textures, each is disposed once. */
+const registered = new WeakMap<App, Set<BufferGeometry | Material | Texture>>();
 const LEVEL_NAME = /^LOD(\d+)$/;
 
 function assetsFor(app: App): Assets {
@@ -103,7 +105,8 @@ function texturesOf(material: Material): Texture[] {
 
 /**
  * Loads a baked model. It only references what the file holds: merging, simplifying and compressing happened once,
- * in `forge bake`, never here. Every geometry, material and texture is registered in `app.disposables`.
+ * in `forge bake`, never here. Every geometry, material and texture is registered in `app.disposables` once; a
+ * texture shared with models loaded before (the same image file) is the same object, not a copy.
  * A missing file means the model was never baked: run `forge bake`.
  */
 export async function loadBakedModel(app: App, id: string): Promise<BakedModel> {
@@ -153,7 +156,18 @@ export async function loadBakedModel(app: App, id: string): Promise<BakedModel> 
     }
   }
 
-  for (let i = 0, l = owned.length; i < l; i++) app.disposables.add(owned[i]);
+  let done = registered.get(app);
+
+  if (done === undefined) {
+    done = new Set();
+    registered.set(app, done);
+  }
+
+  for (let i = 0, l = owned.length; i < l; i++) {
+    if (done.has(owned[i])) continue;
+    done.add(owned[i]);
+    app.disposables.add(owned[i]);
+  }
 
   const result: ModelPart[] = [];
 

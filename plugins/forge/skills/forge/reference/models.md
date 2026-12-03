@@ -36,7 +36,7 @@ NoDerivatives licenses are never accepted, even if listed: the bake modifies eve
 2. Pick by fit, not by rank: the right size (metres are listed), a reduction factor near 1 for instanced props, the categories.
 3. `forge model fetch <provider:id> [--as <id>] [--use ...] [--max-triangles n] [--resolution 1k|2k]` downloads it into `models/<id>/`: every file checked (HTTPS, safe paths, size cap, md5), `source.json` with provenance and license, `bake.json` with the use and the cap, and `models/CREDITS.md` regenerated. Nothing is left behind if a check fails.
 4. `forge bake <id>`: LOD0 is reduced to the cap with @three.ez/simplify-geometry. A textured model is reduced in permissive mode with its UV seams kept, never sloppily (that tears the texture); if its seams stop it above the cap, the bake says so and keeps it: pick a lighter model or raise the cap. Then the LOD levels, compression and the hash, as for any model.
-5. Textures stay JPEG/PNG at the fetched resolution (KTX2 needs KTX-Software, not installed): many instances of a textured scan cost VRAM; prefer 1k for instanced props and say so in the report.
+5. Textures stay JPEG/PNG at the fetched resolution (KTX2 needs KTX-Software, not installed): many instances of a textured scan cost VRAM; prefer 1k for instanced props and say so in the report. Models of one kit usually ship the same images (leaves, bark, rock): the bake writes each image once and the app loads it once (below).
 
 Licenses: only CC0 by default. To allow more, list them in `~/.config/three.ez/forge/sources.json` (`"licenses": ["CC0-1.0", "CC-BY-4.0"]`). A CC-BY model is marked "credit required" in `models/CREDITS.md`: the app must show its credit where users can see it. Tell the user when you fetch one.
 
@@ -87,6 +87,7 @@ Keep everything a model needs in its folder: artwork the scene references must b
 - one mesh per material, node transforms baked into the vertices (`instanced`, `static`);
 - **LOD levels**: a source that brings its own (root nodes `LOD0`, `LOD1`, ... or `Name_LOD0`, `Name_LOD1`, ...) keeps them untouched; otherwise **`@three.ez/simplify-geometry`** generates them, once, here. Card foliage (many small transparent textured pieces: leaf quads, branch cards) is never simplified: its levels keep whole cards, thinned evenly and enlarged so a far crown keeps about half its coverage. A level that saves less than `minSaving`, or any level of a model under 300 triangles (100 for `instanced`, drawn thousands of times), is dropped;
 - quantization (instanced sources keep float positions: InstancedMesh2 takes the geometry without its node) and meshopt compression;
+- **images once, by content**: each image goes to `public/models/textures/<sha256 prefix>.<ext>` and the glb points at it, so every model that uses the same image shares one file (a forest kit: 41 MB of embedded copies became 13 MB). A deleted texture makes its models stale; textures no baked model uses any more are removed after a bake;
 - writes `public/models/<id>.glb` with, in its scene extras, the hash of everything that made it.
 
 The hash covers the scene, the material map, `bake.json`, every artwork file, the options derived from `forge.json`, the pinned Construct and the bake toolchain. So:
@@ -107,7 +108,7 @@ The hash covers the scene, the material map, `bake.json`, every artwork file, th
 
 ## Loading in the app
 
-`loadBakedModel(app, id)` (`src/core/models.ts`, assets module): one shared GLTFLoader (Meshopt + KTX2) per app, every geometry, material and texture registered in `app.disposables`. It only references what the file holds:
+`loadBakedModel(app, id)` (`src/core/models.ts`, assets module): one shared GLTFLoader (Meshopt + KTX2) per app, every geometry, material and texture registered in `app.disposables` once. Textures are shared by image URL across models (`src/core/assets.ts`): an image the bake wrote once is downloaded, decoded and uploaded to the GPU once, whichever model needs it first. It only references what the file holds:
 
 - `model.parts`: one per material, each with one geometry per LOD level: `new InstancedMesh2(part.levels[0], part.material)`, then `addLOD(part.levels[i], part.material, distance)`;
 - `model.levels`: the level groups as loaded, for `THREE.LOD` (`lod.addLevel(model.levels[i], distance)`) or a single placed object (`levels[0]`).

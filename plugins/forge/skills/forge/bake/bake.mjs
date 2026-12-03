@@ -1,8 +1,11 @@
 // forge bake step 2: a raw glb (Construct export or editor file) → the compressed glb an app loads.
 // Runs from the forge cache next to its pinned node_modules. Input: one job as JSON (argv[2] is its path).
-// Output: the glb at job.output and a JSON report on stdout. Deterministic: the same job writes the same bytes.
-import { readFileSync } from 'node:fs';
-import { Logger, NodeIO, Primitive } from '@gltf-transform/core';
+// Output: the glb at job.output, its images beside it in textures/<content hash>.<ext> (shared by every model that
+// uses the same image), and a JSON report on stdout. Deterministic: the same job writes the same bytes.
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, join as joinPath } from 'node:path';
+import { Format, Logger, NodeIO, Primitive } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions';
 import { clearNodeTransform, dedup, flatten, join, prune, quantize, reorder, unpartition, weld } from '@gltf-transform/functions';
 import { simplifyGeometry, simplifyGeometryLOD, simplifyReady } from '@three.ez/simplify-geometry';
@@ -466,11 +469,77 @@ doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({
 const textures = root.listTextures();
 
 if (textures.length > 0) {
-  notes.push(`${textures.length} texture(s) kept as ${[...new Set(textures.map((t) => t.getMimeType()))].join('/')}: KTX2 needs the KTX-Software CLI, which forge does not install`);
+  notes.push(`${textures.length} texture(s) in public/models/textures/, one file per image shared by every model that uses it, kept as ${[...new Set(textures.map((t) => t.getMimeType()))].join('/')}: KTX2 needs the KTX-Software CLI, which forge does not install`);
 }
 
 scene.setExtras({ ...scene.getExtras(), forge: { input: job.inputHash, use: job.use, levels } });
-await io.write(job.output, doc);
+
+/* ---------- write: geometry in the glb, each image once in textures/ ---------- */
+
+const EXTENSION = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/ktx2': 'ktx2', 'image/avif': 'avif' };
+const shared = [];
+
+/** Writes a content-named file unless it is already there (same name, same bytes); true when it was written. */
+function writeOnce(file, bytes) {
+  if (existsSync(file)) return false;
+
+  const temp = `${file}.${process.pid}.tmp`;
+
+  writeFileSync(temp, bytes);
+  renameSync(temp, file);
+
+  return true;
+}
+
+/** A GLB from a JSON document whose first buffer is the binary chunk (images are external, by URI). */
+function packGlb(json, bin) {
+  const pad = (length) => (4 - (length % 4)) % 4;
+  const jsonBytes = Buffer.from(JSON.stringify(json));
+  const jsonChunk = Buffer.concat([jsonBytes, Buffer.alloc(pad(jsonBytes.length), 0x20)]);
+  const binChunk = Buffer.concat([Buffer.from(bin), Buffer.alloc(pad(bin.byteLength), 0)]);
+  const header = Buffer.alloc(12);
+  const jsonHeader = Buffer.alloc(8);
+  const binHeader = Buffer.alloc(8);
+
+  header.write('glTF', 0, 'ascii');
+  header.writeUInt32LE(2, 4);
+  header.writeUInt32LE(12 + 8 + jsonChunk.length + 8 + binChunk.length, 8);
+  jsonHeader.writeUInt32LE(jsonChunk.length, 0);
+  jsonHeader.writeUInt32LE(0x4e4f534a, 4);
+  binHeader.writeUInt32LE(binChunk.length, 0);
+  binHeader.writeUInt32LE(0x004e4942, 4);
+
+  return Buffer.concat([header, jsonHeader, jsonChunk, binHeader, binChunk]);
+}
+
+if (textures.length === 0) {
+  await io.write(job.output, doc);
+} else {
+  // Libraries ship the same leaves, bark and rock textures in every model of a kit: written once by content, the
+  // browser downloads, decodes and uploads each image once (the app's loader shares textures by URL).
+  const folder = job.textures ?? joinPath(dirname(job.output), 'textures');
+
+  mkdirSync(folder, { recursive: true });
+
+  for (const texture of textures) {
+    const image = texture.getImage();
+    const extension = EXTENSION[texture.getMimeType()] ?? 'bin';
+    const name = `${createHash('sha256').update(image).digest('hex').slice(0, 16)}.${extension}`;
+
+    const written = writeOnce(joinPath(folder, name), image);
+
+    texture.setURI(`textures/${name}`);
+    shared.push({ uri: `textures/${name}`, bytes: image.byteLength, written });
+  }
+
+  const { json, resources } = await io.writeJSON(doc, { format: Format.GLTF });
+  const main = json.buffers[0];
+  const bin = resources[main.uri];
+
+  delete main.uri;
+  for (const image of json.images ?? []) if (resources[image.uri] === undefined) throw new Error(`image ${image.uri} has no data`);
+  writeFileSync(job.output, packGlb(json, bin));
+}
 
 const materials = root.listMaterials().length;
 
@@ -480,5 +549,6 @@ process.stdout.write(`${JSON.stringify({
   materials,
   drawCallsPerLevel: job.use === 'animated' ? null : materials,
   textures: textures.length,
+  sharedTextures: shared,
   notes
 })}\n`);

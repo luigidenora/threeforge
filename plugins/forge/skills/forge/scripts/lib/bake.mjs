@@ -198,8 +198,8 @@ export function readBakedInfoFromBuffer(buffer) {
   }
 }
 
-/** The forge extras of a baked glb (read from its JSON chunk only), or null. */
-export function readBakedInfo(file) {
+/** The JSON chunk of a glb (the binary chunk is never read), or null. */
+function readGlbJson(file) {
   if (!existsSync(file)) return null;
 
   const fd = openSync(file, 'r');
@@ -213,14 +213,53 @@ export function readBakedInfo(file) {
 
     readSync(fd, json, 0, json.length, 20);
 
-    const gltf = JSON.parse(json.toString('utf8'));
-
-    return gltf.scenes?.[gltf.scene ?? 0]?.extras?.forge ?? null;
+    return JSON.parse(json.toString('utf8'));
   } catch {
     return null;
   } finally {
     closeSync(fd);
   }
+}
+
+/** The forge extras of a baked glb (read from its JSON chunk only), or null. */
+export function readBakedInfo(file) {
+  const gltf = readGlbJson(file);
+
+  return gltf?.scenes?.[gltf.scene ?? 0]?.extras?.forge ?? null;
+}
+
+/** The images a baked glb references beside it (textures/<content hash>.<ext>, shared between models). */
+export function bakedTextures(file) {
+  const gltf = readGlbJson(file);
+  const uris = [];
+
+  for (const image of gltf?.images ?? []) if (typeof image.uri === 'string' && !image.uri.startsWith('data:')) uris.push(image.uri);
+
+  return uris;
+}
+
+const TEXTURE_NAME = /^[0-9a-f]{16}\.[a-z0-9]+$/;
+
+/** Removes the shared textures no baked glb references any more (a model rebaked with other images). */
+export function pruneTextures(root) {
+  const dir = join(root, BAKED_DIR);
+  const folder = join(dir, 'textures');
+
+  if (!existsSync(folder)) return [];
+
+  const used = new Set();
+
+  for (const name of readdirSync(dir)) if (name.endsWith('.glb')) for (const uri of bakedTextures(join(dir, name))) used.add(uri);
+
+  const removed = [];
+
+  for (const name of readdirSync(folder)) {
+    if (!TEXTURE_NAME.test(name) || used.has(`textures/${name}`)) continue;
+    rmSync(join(folder, name), { force: true });
+    removed.push(name);
+  }
+
+  return removed;
 }
 
 /** Fresh, stale or missing per model, from hashes alone: no Python, no Construct, cheap enough for hooks. */
@@ -229,7 +268,9 @@ export function modelStatus(root, picks = {}) {
     try {
       const wanted = inputHash(model, picks);
       const baked = readBakedInfo(model.output);
-      const state = baked === null ? (existsSync(model.output) ? 'stale' : 'missing') : baked.input === wanted ? 'fresh' : 'stale';
+      // A deleted shared texture makes the model stale: the bake writes it again.
+      const complete = baked !== null && bakedTextures(model.output).every((uri) => existsSync(join(dirname(model.output), uri)));
+      const state = baked === null ? (existsSync(model.output) ? 'stale' : 'missing') : baked.input === wanted && complete ? 'fresh' : 'stale';
 
       return { id: model.id, kind: model.kind, state, file: relative(root, model.output), levels: baked?.levels ?? null };
     } catch (error) {
@@ -348,7 +389,8 @@ export function bake(root, { ids = null, force = false, check = false, picks = {
 
       toolchain ??= ensureBakeToolchain({ log });
 
-      const job = { input, output: join(work, 'baked.glb'), inputHash: inputHash(model, picks), ...options };
+      // Images go straight to their shared folder beside the final glb; the glb itself is moved there once it is complete.
+      const job = { input, output: join(work, 'baked.glb'), textures: join(dirname(model.output), 'textures'), inputHash: inputHash(model, picks), ...options };
       const jobFile = join(work, 'job.json');
 
       writeFileSync(jobFile, JSON.stringify(job));
@@ -369,11 +411,34 @@ export function bake(root, { ids = null, force = false, check = false, picks = {
     }
   }
 
+  if (!check && results.some((r) => r.outcome === 'baked')) {
+    const removed = pruneTextures(root);
+
+    if (removed.length > 0) log(`Removed ${removed.length} shared texture(s) no baked model uses any more.`);
+  }
+
   return results;
 }
 
 function kb(bytes) {
   return `${Math.round(bytes / 1024).toLocaleString('en')} KB`;
+}
+
+/** What a baked model weighs: its glb, plus the shared textures it points at (and how many this bake wrote). */
+export function modelSize(r) {
+  const textures = r.sharedTextures ?? [];
+
+  if (textures.length === 0) return kb(r.bytes);
+
+  let bytes = 0;
+  let written = 0;
+
+  for (const t of textures) {
+    bytes += t.bytes;
+    if (t.written) written++;
+  }
+
+  return `glb ${kb(r.bytes)} + ${textures.length} texture${textures.length === 1 ? '' : 's'} ${kb(bytes)} (${written === 0 ? 'all shared' : `${written} new`})`;
 }
 
 export function formatBake(results, root) {
@@ -390,7 +455,7 @@ export function formatBake(results, root) {
     else {
       const levels = r.levels.map((l, i) => `LOD${i} ${l.triangles.toLocaleString('en')}`).join(' · ');
 
-      lines.push(`baked       ${r.id}  ${file}  ${kb(r.bytes)}  ${r.use}  triangles ${levels}  draw calls ${r.drawCallsPerLevel ?? 'per node'}  ${r.ms} ms`);
+      lines.push(`baked       ${r.id}  ${file}  ${modelSize(r)}  ${r.use}  triangles ${levels}  draw calls ${r.drawCallsPerLevel ?? 'per node'}  ${r.ms} ms`);
       for (const note of r.notes ?? []) lines.push(`            ${note}`);
       if (r.warnings > 0) lines.push(`            construct check: ${r.warnings} warning(s) (forge construct check ${relative(root, join(root, MODELS_DIR, r.id, 'scene.json'))})`);
     }

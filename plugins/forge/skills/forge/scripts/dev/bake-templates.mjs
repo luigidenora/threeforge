@@ -21,7 +21,7 @@ for (const target of TEMPLATE_BAKES) {
 
     mkdirSync(dirname(target.output), { recursive: true });
     copyFileSync(join(root, 'public', 'models', `${target.id}.glb`), target.output);
-    console.log(`${target.id} ${JSON.stringify(target.picks)}: ${result.levels.map((l) => l.triangles).join(' → ')} triangles, ${result.bytes} bytes${result.notes.length > 0 ? `\n  ${result.notes.join('\n  ')}` : ''}`);
+    console.log(`${target.id} ${JSON.stringify(target.picks)}: ${result.levels.map((l) => l.triangles).join(' → ')} triangles, ${result.bytes} bytes${result.sharedTextures?.length ? ` + ${result.sharedTextures.length} texture(s)` : ''}${result.notes.length > 0 ? `\n  ${result.notes.join('\n  ')}` : ''}`);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

@@ -1,6 +1,6 @@
 # Assets: models as files, glTF, Meshopt, KTX2
 
-- **Models are files.** A model's source lives in `models/<id>/` (a Construct scene the agent writes, or a glb from an editor) and `forge bake` turns it into `public/models/<id>.glb`: one mesh per material, LOD levels (simplify-geometry, when the source has none), quantized and meshopt-compressed, rebaked only when an input changed. The app loads that file and nothing else; see [models.md](../models.md). Code-built geometry is for ground, sky and debug shapes only.
+- **Models are files.** A model's source lives in `models/<id>/` (a Construct scene the agent writes, or a glb from an editor) and `forge bake` turns it into `public/models/<id>.glb`: one mesh per material, LOD levels (simplify-geometry, when the source has none), quantized and meshopt-compressed, each image written once by content to `public/models/textures/` (models that share an image share the file and, at runtime, the Texture), rebaked only when an input changed. The app loads that file and nothing else; see [models.md](../models.md). Code-built geometry is for ground, sky and debug shapes only.
 
 - **glTF/GLB** is the delivery format. One shared `GLTFLoader` for the app, configured once.
 - **Meshopt** (`EXT_meshopt_compression`): compressed vertex/index data, fast to decode, works with quantization. Loader: `setMeshoptDecoder(MeshoptDecoder)` from `three/addons/libs/meshopt_decoder.module.js`. Draco compresses smaller but decodes slower and needs its own WASM decoder.

@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { inputHash, modelAt, readBakedInfo } from '../lib/bake.mjs';
+import { crc32, deflateSync } from 'node:zlib';
+import { bakedTextures, inputHash, modelAt, readBakedInfo } from '../lib/bake.mjs';
 import { TEMPLATE_BAKES } from '../lib/template-bakes.mjs';
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), '..', 'cli.mjs');
@@ -72,7 +73,7 @@ function project(name, models) {
     mkdirSync(join(dir, 'models', id), { recursive: true });
     for (const [file, content] of Object.entries(files)) {
       mkdirSync(dirname(join(dir, 'models', id, file)), { recursive: true });
-      writeFileSync(join(dir, 'models', id, file), typeof content === 'string' ? content : `${JSON.stringify(content, null, 2)}\n`);
+      writeFileSync(join(dir, 'models', id, file), typeof content === 'string' || Buffer.isBuffer(content) ? content : `${JSON.stringify(content, null, 2)}\n`);
     }
   }
 
@@ -200,6 +201,122 @@ test('stale models surface in context, the next step and the Stop hook, once per
   assert.equal(first.decision, 'block');
   assert.match(first.reason, /forge bake/);
   assert.equal(hook({ hook_event_name: 'Stop', cwd: dir }).trim(), '', 'asked once for the same stale set');
+});
+
+/** A 2x2 RGBA PNG of four colours (a solid image would be folded into the material colour by the bake). */
+function png(pixels) {
+  const chunk = (type, data) => {
+    const length = Buffer.alloc(4);
+    const crc = Buffer.alloc(4);
+    const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+
+    length.writeUInt32BE(data.length);
+    crc.writeUInt32BE(crc32(body));
+
+    return Buffer.concat([length, body, crc]);
+  };
+  const header = Buffer.alloc(13);
+
+  header.writeUInt32BE(2, 0);
+  header.writeUInt32BE(2, 4);
+  header.set([8, 6, 0, 0, 0], 8);
+
+  const rows = Buffer.from([0, ...pixels.slice(0, 8), 0, ...pixels.slice(8, 16)]);
+
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', header), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
+}
+
+// Two different images, as a library kit ships the same leaves in every model.
+const LEAVES = png([30, 120, 40, 255, 60, 160, 50, 255, 20, 90, 30, 255, 80, 180, 70, 255]);
+const BARK = png([90, 60, 40, 255, 120, 80, 50, 255, 70, 45, 30, 255, 100, 70, 45, 255]);
+
+/** A one-triangle glb whose material samples `png`, embedded as an editor or a library exports it. */
+function texturedGlb(png) {
+  const pad = (b, fill = 0) => Buffer.concat([b, Buffer.alloc((4 - (b.length % 4)) % 4, fill)]);
+  const views = [Buffer.from(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]).buffer), Buffer.from(new Float32Array([0, 0, 1, 0, 0, 1]).buffer), pad(Buffer.from(new Uint16Array([0, 1, 2]).buffer)), pad(png)];
+  const bufferViews = [];
+  let offset = 0;
+
+  for (const [i, view] of views.entries()) {
+    bufferViews.push({ buffer: 0, byteOffset: offset, byteLength: i === 3 ? png.length : i === 2 ? 6 : view.length });
+    offset += view.length;
+  }
+
+  const json = pad(Buffer.from(JSON.stringify({
+    asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0, TEXCOORD_0: 1 }, indices: 2, material: 0 }] }],
+    materials: [{ name: 'leaf', pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }],
+    textures: [{ source: 0 }], images: [{ bufferView: 3, mimeType: 'image/png' }],
+    buffers: [{ byteLength: offset }], bufferViews,
+    accessors: [
+      { bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', min: [0, 0, 0], max: [1, 1, 0] },
+      { bufferView: 1, componentType: 5126, count: 3, type: 'VEC2' },
+      { bufferView: 2, componentType: 5123, count: 3, type: 'SCALAR' }
+    ]
+  })), 0x20);
+  const bin = Buffer.concat(views);
+  const header = Buffer.alloc(12);
+  const chunk = (data, type) => {
+    const h = Buffer.alloc(8);
+
+    h.writeUInt32LE(data.length, 0);
+    h.writeUInt32LE(type, 4);
+
+    return Buffer.concat([h, data]);
+  };
+
+  header.write('glTF', 0, 'ascii');
+  header.writeUInt32LE(2, 4);
+  header.writeUInt32LE(12 + 8 + json.length + 8 + bin.length, 8);
+
+  return Buffer.concat([header, chunk(json, 0x4e4f534a), chunk(bin, 0x004e4942)]);
+}
+
+test('models that share an image share one texture file: written once, restored if deleted, pruned when unused', () => {
+  const dir = project('textures', { leaf: { 'source.glb': texturedGlb(LEAVES) }, fern: { 'source.glb': texturedGlb(LEAVES) } });
+  const folder = join(dir, 'public/models/textures');
+  const files = () => (existsSync(folder) ? readdirSync(folder).sort() : []);
+  const glbJson = (id) => {
+    const b = bytes(dir, id);
+
+    return JSON.parse(b.toString('utf8', 20, 20 + b.readUInt32LE(12)));
+  };
+
+  const first = forge(['bake'], dir);
+
+  assert.equal(first.code, 0, first.err);
+  assert.equal(files().length, 1, 'one file for the image both models use');
+  assert.match(files()[0], /^[0-9a-f]{16}\.png$/);
+  assert.deepEqual(readFileSync(join(folder, files()[0])), LEAVES, 'the image bytes, unchanged');
+  assert.deepEqual(bakedTextures(join(dir, 'public/models/leaf.glb')), [`textures/${files()[0]}`]);
+  assert.deepEqual(bakedTextures(join(dir, 'public/models/fern.glb')), [`textures/${files()[0]}`]);
+  assert.equal(glbJson('leaf').images[0].bufferView, undefined, 'the glb no longer embeds the image');
+  assert.equal(glbJson('leaf').buffers.length >= 1 && glbJson('leaf').buffers[0].uri, undefined, 'geometry stays in the glb');
+  assert.match(first.out, /glb [\d,]+ KB \+ 1 texture [\d,]+ KB/, 'the reported size counts the texture');
+  assert.equal(forge(['bake', '--check'], dir).code, 0);
+
+  // Same inputs, same bytes: the glb and its texture.
+  const glb = bytes(dir, 'leaf');
+  const image = readFileSync(join(folder, files()[0]));
+
+  assert.match(forge(['bake', '--force'], dir).out, /\(all shared\)/);
+  assert.deepEqual(bytes(dir, 'leaf'), glb);
+  assert.deepEqual(readFileSync(join(folder, files()[0])), image);
+
+  rmSync(join(folder, files()[0]));
+  assert.equal(forge(['bake', '--check'], dir).code, 1, 'a deleted texture makes its models stale');
+  assert.equal(forge(['bake'], dir).code, 0);
+  assert.equal(files().length, 1, 'written again');
+  assert.equal(forge(['bake', '--check'], dir).code, 0);
+
+  writeFileSync(join(dir, 'models/leaf/source.glb'), texturedGlb(BARK));
+  assert.equal(forge(['bake'], dir).code, 0);
+  assert.equal(files().length, 2, 'the fern still uses the leaves');
+
+  writeFileSync(join(dir, 'models/fern/source.glb'), texturedGlb(BARK));
+  assert.equal(forge(['bake'], dir).code, 0);
+  assert.equal(files().length, 1, 'the leaves image is used by no model any more: removed');
+  assert.deepEqual(readFileSync(join(folder, files()[0])), BARK);
 });
 
 test('the starter models shipped in the templates are fresh for their variant', () => {
