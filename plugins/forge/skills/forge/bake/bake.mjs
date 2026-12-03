@@ -9,6 +9,7 @@ import { simplifyGeometry, simplifyGeometryLOD, simplifyReady } from '@three.ez/
 import draco3d from 'draco3dgltf';
 import { MeshoptEncoder } from 'meshoptimizer';
 import { BufferAttribute, BufferGeometry } from 'three';
+import { cardLevel as cardLevelArrays, cardPlan, isCardShape } from './cards.mjs';
 
 const job = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 const notes = [];
@@ -186,8 +187,9 @@ const levels = levelGroups === null
   ? [{ ratio: 1, triangles: triangles(doc) }]
   : levelGroups.map((group, i) => ({ ratio: i === 0 ? 1 : null, triangles: meshTriangles([group]) }));
 
-// Below this a simplified level saves fewer triangles than its extra draw call costs.
-const MIN_LOD_TRIANGLES = 300;
+// Below this a simplified level saves fewer triangles than its extra draw call costs. An instanced model is drawn
+// thousands of times (a grass tuft, a pebble), so its levels pay off much sooner than a single object's.
+const MIN_LOD_TRIANGLES = job.use === 'instanced' ? 100 : 300;
 const wantsLod = levelGroups === null && Array.isArray(job.lod) && job.lod.length > 0 && job.use !== 'animated';
 const THREE_NAME = { POSITION: 'position', NORMAL: 'normal', TANGENT: 'tangent', TEXCOORD_0: 'uv', TEXCOORD_1: 'uv1', COLOR_0: 'color' };
 const ACCESSOR_TYPE = { 1: 'SCALAR', 2: 'VEC2', 3: 'VEC3', 4: 'VEC4' };
@@ -223,6 +225,30 @@ function weightsFor(geometry, { normal, uv }) {
   return weights;
 }
 
+/** Card foliage (bake/cards.mjs): a textured, transparent material on many small separate pieces. */
+function isCardFoliage(prim, geometry) {
+  const m = prim.getMaterial();
+
+  if (m === null || m.getAlphaMode() === 'OPAQUE' || m.getBaseColorTexture() === null) return false;
+
+  return isCardShape(geometry.getIndex().array, geometry.getAttribute('position').count);
+}
+
+/** A level of card foliage as a geometry: whole cards kept, thinned and enlarged (bake/cards.mjs). */
+function cardLevel(geometry, keepShare, scale, compensate = true) {
+  const attributes = {};
+
+  for (const [name, a] of Object.entries(geometry.attributes)) attributes[name] = { array: a.array, itemSize: a.itemSize, normalized: a.normalized };
+
+  const level = cardLevelArrays({ index: geometry.getIndex().array, attributes }, keepShare, scale, compensate);
+  const out = new BufferGeometry();
+
+  for (const [name, a] of Object.entries(level.attributes)) out.setAttribute(name, new BufferAttribute(a.array, a.itemSize, a.normalized));
+  out.setIndex(new BufferAttribute(level.index, 1));
+
+  return { geometry: out, error: 0 };
+}
+
 function accessorFrom(attribute, buffer) {
   return doc.createAccessor().setType(ACCESSOR_TYPE[attribute.itemSize]).setArray(attribute.array).setNormalized(attribute.normalized).setBuffer(buffer);
 }
@@ -245,9 +271,12 @@ if (Number.isInteger(job.maxTriangles) && levels[0].triangles > job.maxTriangles
         const hasUv = isTextured(prim) && geometry.getAttribute('uv') !== undefined;
         const weights = weightsFor(geometry, { normal: hasUv ? 0.5 : 1, uv: hasUv ? 1 : 0 });
         const target = (geometry.getIndex().count / 3) * ratio;
-        let result = simplifyGeometry(geometry, { ratio, error: 1, vertices: 'compact', optimizeMemory: false, attributes: weights });
+        const cards = isCardFoliage(prim, geometry);
+        let result = cards ? cardLevel(geometry, ratio, Math.min(1.25, 1 / Math.sqrt(ratio)), false) : simplifyGeometry(geometry, { ratio, error: 1, vertices: 'compact', optimizeMemory: false, attributes: weights });
 
-        if (result.geometry.getIndex().count / 3 > target * 1.3) {
+        if (cards) mode = 'foliage cards thinned, regular elsewhere';
+
+        if (!cards && result.geometry.getIndex().count / 3 > target * 1.3) {
           if (hasUv) {
             // Scans have fragmented UVs: the regular simplifier stops at every seam. Permissive collapses across
             // attribute discontinuities while keeping UV seams in place, so the texture never smears. Never sloppy
@@ -290,12 +319,25 @@ if (wantsLod && levels[0].triangles >= MIN_LOD_TRIANGLES) {
   const simplified = [];
   const sloppyLevels = new Set();
   const permissiveLevels = new Set();
+  let cardParts = 0;
 
   for (const node of meshNodes) {
     for (const prim of node.getMesh().listPrimitives()) {
       const geometry = toThree(prim);
       const textured = isTextured(prim) && geometry.getAttribute('uv') !== undefined;
       const weights = weightsFor(geometry, { normal: 1, uv: textured ? 0.5 : 0 });
+
+      if (isCardFoliage(prim, geometry)) {
+        const levelsOfCards = job.lod.map((ratio) => {
+          const { keep, scale } = cardPlan(ratio);
+
+          return cardLevel(geometry, keep, scale);
+        });
+
+        simplified.push({ node, prim, results: [{ geometry }, ...levelsOfCards] });
+        cardParts++;
+        continue;
+      }
 
       // Far levels may deviate more: the error bound grows as the target ratio shrinks.
       const results = simplifyGeometryLOD(geometry, job.lod.map((ratio) => ({ ratio, error: Math.min(0.1, 0.005 / ratio) })), {
@@ -354,6 +396,7 @@ if (wantsLod && levels[0].triangles >= MIN_LOD_TRIANGLES) {
 
   for (const k of sloppyLevels) if (kept.includes(k)) notes.push(`LOD ratio ${job.lod[k - 1]} simplified sloppy (the model is many separate shells)`);
   for (const k of permissiveLevels) if (kept.includes(k)) notes.push(`LOD ratio ${job.lod[k - 1]} simplified permissive, UV seams kept`);
+  if (cardParts > 0 && kept.length > 0) notes.push(`${cardParts} foliage part(s): levels keep whole cards (thinned and enlarged), never simplified`);
 
   if (kept.length > 0) {
     const buffer = root.listBuffers()[0] ?? doc.createBuffer();

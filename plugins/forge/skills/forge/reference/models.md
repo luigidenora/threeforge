@@ -85,7 +85,7 @@ Keep everything a model needs in its folder: artwork the scene references must b
 
 - strips what the use does not need: Construct's `_PHASE` build attribute, line art, animations (unless `animated`), transmission for `alpha` glass;
 - one mesh per material, node transforms baked into the vertices (`instanced`, `static`);
-- **LOD levels**: a source that brings its own (root nodes `LOD0`, `LOD1`, ... or `Name_LOD0`, `Name_LOD1`, ...) keeps them untouched; otherwise **`@three.ez/simplify-geometry`** generates them, once, here. A level that saves less than `minSaving`, or any level of a model under 300 triangles, is dropped;
+- **LOD levels**: a source that brings its own (root nodes `LOD0`, `LOD1`, ... or `Name_LOD0`, `Name_LOD1`, ...) keeps them untouched; otherwise **`@three.ez/simplify-geometry`** generates them, once, here. Card foliage (many small transparent textured pieces: leaf quads, branch cards) is never simplified: its levels keep whole cards, thinned evenly and enlarged so a far crown keeps about half its coverage. A level that saves less than `minSaving`, or any level of a model under 300 triangles (100 for `instanced`, drawn thousands of times), is dropped;
 - quantization (instanced sources keep float positions: InstancedMesh2 takes the geometry without its node) and meshopt compression;
 - writes `public/models/<id>.glb` with, in its scene extras, the hash of everything that made it.
 

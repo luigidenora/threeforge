@@ -30,11 +30,12 @@ export const DEFAULT_LOD_RATIOS = [0.25, 0.06, 0.015];
 
 let toolchainCache = null;
 
-/** Identity of the bake step itself: the pinned lockfile and the script. A change rebakes every model. */
+/** Identity of the bake step itself: the pinned lockfile and the scripts. A change rebakes every model. */
 export function toolchainIdentity() {
   toolchainCache ??= createHash('sha256')
     .update(readFileSync(join(BAKE_DIR, 'package-lock.json')))
     .update(readFileSync(join(BAKE_DIR, 'bake.mjs')))
+    .update(readFileSync(join(BAKE_DIR, 'cards.mjs')))
     .digest('hex')
     .slice(0, 12);
 
@@ -245,7 +246,7 @@ function ensureBakeToolchain({ log }) {
   const marker = join(target, 'node_modules', '.forge-lock');
 
   mkdirSync(target, { recursive: true });
-  for (const file of ['package.json', 'package-lock.json', 'bake.mjs']) copyFileSync(join(BAKE_DIR, file), join(target, file));
+  for (const file of ['package.json', 'package-lock.json', 'bake.mjs', 'cards.mjs']) copyFileSync(join(BAKE_DIR, file), join(target, file));
 
   if (!existsSync(marker) || readFileSync(marker, 'utf8').trim() !== lockHash) {
     log('Installing the bake toolchain (first run only)...');
