@@ -549,13 +549,14 @@ test('Poly Pizza: the key travels as X-Auth-Token, the triangle range is asked f
 const SERVER = join(dirname(fileURLToPath(import.meta.url)), '..', 'mcp', 'models-server.mjs');
 
 /** A scripted MCP client: initializes with or without dialogs and answers each elicitation from `answers`, in order. */
-function mcpSession({ dialogs = true, answers = [], env = {}, cwd = sandbox } = {}) {
+function mcpSession({ dialogs = true, answers = [], env = {}, cwd = sandbox, clientName = 'test' } = {}) {
   const child = spawn(process.execPath, [SERVER], {
     cwd,
-    env: { ...process.env, THREE_EZ_FORGE_CONFIG_DIR: config, THREE_EZ_FORGE_POLYHAVEN_API: base, THREE_EZ_FORGE_SKETCHFAB_API: `${base}/sf`, THREE_EZ_FORGE_SMITHSONIAN_3D_API: `${base}/si3d`, THREE_EZ_FORGE_SMITHSONIAN_OA_API: `${base}/sioa`, THREE_EZ_FORGE_POLYPIZZA_API: `${base}/pp`, SKETCHFAB_API_TOKEN: '', POLY_PIZZA_API_KEY: '', ...env }
+    env: { ...process.env, THREE_EZ_FORGE_CONFIG_DIR: config, THREE_EZ_FORGE_POLYHAVEN_API: base, THREE_EZ_FORGE_SKETCHFAB_API: `${base}/sf`, THREE_EZ_FORGE_SMITHSONIAN_3D_API: `${base}/si3d`, THREE_EZ_FORGE_SMITHSONIAN_OA_API: `${base}/sioa`, THREE_EZ_FORGE_POLYPIZZA_API: `${base}/pp`, SKETCHFAB_API_TOKEN: '', POLY_PIZZA_API_KEY: '', FORGE_NO_OPEN: '1', SSH_CONNECTION: '', SSH_TTY: '', ...env }
   });
   const waiting = new Map();
   const asked = [];
+  const notified = [];
   let buffer = '';
   let id = 1;
 
@@ -571,9 +572,14 @@ function mcpSession({ dialogs = true, answers = [], env = {}, cwd = sandbox } = 
       if (message.method === 'elicitation/create') {
         asked.push(message.params);
 
-        const answer = answers.shift() ?? { action: 'cancel' };
+        // An answer may be a function: it plays the user (e.g. fills in the login page) and returns the dialog result.
+        const next = answers.shift() ?? { action: 'cancel' };
 
-        child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: message.id, result: answer })}\n`);
+        void Promise.resolve(typeof next === 'function' ? next(message.params) : next).then((answer) => {
+          child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: message.id, result: answer })}\n`);
+        });
+      } else if (message.method !== undefined && message.id === undefined) {
+        notified.push(message);
       } else if (waiting.has(message.id)) {
         waiting.get(message.id)(message);
         waiting.delete(message.id);
@@ -590,11 +596,19 @@ function mcpSession({ dialogs = true, answers = [], env = {}, cwd = sandbox } = 
 
   return {
     asked,
-    ready: call('initialize', { protocolVersion: '2025-11-25', capabilities: dialogs ? { elicitation: { form: {}, url: {} } } : {}, clientInfo: { name: 'test', version: '1' } }),
+    notified,
+    ready: call('initialize', { protocolVersion: '2025-11-25', capabilities: dialogs ? { elicitation: { form: {}, url: {} } } : {}, clientInfo: { name: clientName, version: '1' } }),
     tool: async (name, args = {}) => (await call('tools/call', { name, arguments: args })).result,
     tools: async () => (await call('tools/list', {})).result.tools.map((t) => t.name),
     close: () => child.kill()
   };
+}
+
+/** Plays the user on the one-time login page: posts a key the way the page's form does. */
+async function postKey(url, key) {
+  const response = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ key }) });
+
+  return { status: response.status, text: await response.text() };
 }
 
 test('MCP: choose the libraries in a dialog, then log in to the chosen one that needs a key; the key never comes back', async () => {
@@ -604,8 +618,11 @@ test('MCP: choose the libraries in a dialog, then log in to the chosen one that 
   const mcp = mcpSession({
     answers: [
       { action: 'accept', content: { polyhaven: true, smithsonian: false, sketchfab: true, polypizza: false, licenses: 'CC0 only' } },
-      { action: 'accept' },
-      { action: 'accept', content: { key: 'good-token' } }
+      (params) => {
+        setTimeout(() => void postKey(params.url, 'good-token'), 50);
+
+        return { action: 'accept' };
+      }
     ]
   });
 
@@ -617,8 +634,10 @@ test('MCP: choose the libraries in a dialog, then log in to the chosen one that 
   mcp.close();
   assert.equal(mcp.asked[0].mode, 'form');
   assert.ok('sketchfab' in mcp.asked[0].requestedSchema.properties, 'one checkbox per library');
-  assert.equal(mcp.asked[1].mode, 'url');
-  assert.equal(mcp.asked[1].url, 'https://sketchfab.com/settings/password');
+  assert.equal(mcp.asked[1].mode, 'url', 'the key goes through a page, never a form field');
+  assert.match(mcp.asked[1].url, /^http:\/\/127\.0\.0\.1:\d+\/login\/sketchfab\/[0-9a-f]{64}$/);
+  assert.equal(mcp.asked.length, 2, 'no form asks for the key');
+  assert.deepEqual(mcp.notified.filter((n) => n.method === 'notifications/elicitation/complete').map((n) => n.params.elicitationId), [mcp.asked[1].elicitationId], 'the completion notification closes the waiting dialog');
   assert.match(body, /Logged in to Sketchfab as ana/);
   assert.doesNotMatch(body + JSON.stringify(result), /good-token/, 'the key never enters a tool result');
 
@@ -637,27 +656,51 @@ test('MCP: choose the libraries in a dialog, then log in to the chosen one that 
   assert.match(list.out, /smithsonian\s+disabled/);
 });
 
-test('MCP: a wrong key is refused and not stored; a client without dialogs gets the terminal command', async () => {
+test('MCP: a wrong key is refused on the page and not stored; Codex and clients without dialogs get the page opened directly', async () => {
   rmSync(join(config, 'credentials.json'), { force: true });
 
-  const mcp = mcpSession({ answers: [{ action: 'accept' }, { action: 'accept', content: { key: 'bad-token' } }] });
+  let refused = null;
+  const mcp = mcpSession({
+    answers: [
+      (params) => {
+        setTimeout(async () => {
+          refused = await postKey(params.url, 'bad-token');
+          await postKey(params.url, 'good-token');
+        }, 50);
+
+        return { action: 'accept' };
+      }
+    ]
+  });
 
   await mcp.ready;
 
-  const refused = await mcp.tool('models_setup', { login: 'sketchfab' });
+  const result = await mcp.tool('models_setup', { login: 'sketchfab' });
 
   mcp.close();
-  assert.match(refused.content[0].text, /refused the key/);
-  assert.ok(!existsSync(join(config, 'credentials.json')) || !readFileSync(join(config, 'credentials.json'), 'utf8').includes('bad-token'));
+  assert.match(refused.text, /refused the key/, 'the page shows the error and lets the user try again');
+  assert.match(result.content[0].text, /Logged in to Sketchfab/);
+  assert.ok(!readFileSync(join(config, 'credentials.json'), 'utf8').includes('bad-token'), 'a refused key is never stored');
 
-  const plain = mcpSession({ dialogs: false });
+  for (const [name, options] of [['plain', { dialogs: false }], ['codex', { clientName: 'codex-mcp-client' }]]) {
+    rmSync(join(config, 'credentials.json'), { force: true });
 
-  await plain.ready;
+    const session = mcpSession(options);
 
-  const hint = await plain.tool('models_setup', { login: 'sketchfab' });
+    await session.ready;
 
-  plain.close();
-  assert.match(hint.content[0].text, /forge model login sketchfab/);
+    const hint = (await session.tool('models_setup', { login: 'sketchfab' })).content[0].text;
+    const url = /http:\/\/127\.0\.0\.1:\d+\/login\/sketchfab\/[0-9a-f]{64}/.exec(hint)?.[0];
+
+    assert.equal(session.asked.length, 0, `${name}: no dialog`);
+    assert.ok(url !== undefined, `${name}: the page link is in the answer: ${hint}`);
+    assert.match(hint, /forge model login sketchfab/);
+    assert.equal((await fetch(url)).status, 200, `${name}: the page is served`);
+    assert.match((await postKey(url, 'good-token')).text, /Logged in to Sketchfab/);
+    assert.equal((await fetch(url)).status, 404, `${name}: the link works once`);
+    session.close();
+    assert.equal(JSON.parse(readFileSync(join(config, 'credentials.json'), 'utf8')).SKETCHFAB_API_TOKEN, 'good-token');
+  }
 });
 
 test('MCP: three tools; the first search asks for the libraries once, a dismissed dialog keeps the defaults', async () => {
@@ -701,8 +744,30 @@ test('MCP: models_fetch downloads and bakes in one call; outside a project it as
 test('CLI: login checks and stores a key for this user only, logout removes it, sources use picks the libraries', async () => {
   rmSync(join(config, 'credentials.json'), { force: true });
 
+  const pageRun = await new Promise((resolvePromise) => {
+    const child = spawn(process.execPath, [CLI, 'model', 'login', 'sketchfab'], { env: { ...process.env, THREE_EZ_FORGE_CONFIG_DIR: config, THREE_EZ_FORGE_SKETCHFAB_API: `${base}/sf`, SKETCHFAB_API_TOKEN: '', FORGE_NO_OPEN: '1', SSH_CONNECTION: '', SSH_TTY: '' } });
+    let out = '';
+    let posted = false;
+
+    child.stdout.on('data', (d) => {
+      out += d;
+
+      const url = /http:\/\/127\.0\.0\.1:\d+\/login\/sketchfab\/[0-9a-f]{64}/.exec(out)?.[0];
+
+      if (url !== undefined && !posted) {
+        posted = true;
+        void postKey(url, 'good-token');
+      }
+    });
+    child.on('close', (code) => resolvePromise({ code, out }));
+  });
+
+  assert.equal(pageRun.code, 0, pageRun.out);
+  assert.match(pageRun.out, /Logged in to Sketchfab as ana/, 'the default login is the page, with its password field');
+  rmSync(join(config, 'credentials.json'), { force: true });
+
   const loginRun = await new Promise((resolvePromise) => {
-    const child = spawn(process.execPath, [CLI, 'model', 'login', 'sketchfab'], { env: { ...process.env, THREE_EZ_FORGE_CONFIG_DIR: config, THREE_EZ_FORGE_SKETCHFAB_API: `${base}/sf`, SKETCHFAB_API_TOKEN: '' } });
+    const child = spawn(process.execPath, [CLI, 'model', 'login', 'sketchfab', '--terminal'], { env: { ...process.env, THREE_EZ_FORGE_CONFIG_DIR: config, THREE_EZ_FORGE_SKETCHFAB_API: `${base}/sf`, SKETCHFAB_API_TOKEN: '' } });
     let out = '';
 
     child.stdout.on('data', (d) => (out += d));

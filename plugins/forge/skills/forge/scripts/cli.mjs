@@ -10,6 +10,7 @@ import { runHook, trackEdit } from './lib/hook.mjs';
 import { bake, formatBake } from './lib/bake.mjs';
 import { CONSTRUCT, constructStatus, ensureConstruct, findPython, runConstruct } from './lib/construct.mjs';
 import { connectMcp } from './lib/sources/mcp-client.mjs';
+import { isRemoteSession, openBrowser, startKeyPage } from './lib/sources/key-page.mjs';
 import { chooseSources, DEFAULT_CAP, fetchModel, formatSearch, listSources, login, logout, searchModels, settings, writeCredits } from './lib/sources/registry.mjs';
 import { parsePort, startLab, stopLab } from './lib/lab.mjs';
 import { findProjectRoot, loadCatalog, pluginVersion } from './lib/paths.mjs';
@@ -50,9 +51,10 @@ Usage: forge <command> [options]
   model sources [use <ids> [--licenses cc0|cc0,cc-by]] [probe <id>]
                                        List the model sources and their state; choose which to use;
                                        probe an MCP server from your sources.json to see its tools
-  model login <source> | model logout <source>
-                                       Store (or remove) a source's API key for this user: opens its
-                                       key page, asks without echoing, checks it with the source
+  model login <source> [--terminal] | model logout <source>
+                                       Store (or remove) a source's API key for this user: a one-time
+                                       page on this machine with a password field (--terminal: asks
+                                       here without echoing); the key is checked with the source
   model credits                        Rewrite models/CREDITS.md from every source.json
   construct <args...> | construct --where
                                        Run the pinned Construct (${CONSTRUCT.tag}); --where prints its
@@ -424,6 +426,22 @@ async function main() {
         const source = rows.find((r) => r.id === id && r.module !== null);
 
         if (source === undefined || typeof source.module.keyName !== 'string') throw new Error(`No model source "${id}" with a key.`);
+
+        // Default: a one-time page on this machine with a password field. --terminal (or a remote shell, whose
+        // browser cannot reach this machine) asks in the terminal instead.
+        if (flags.terminal !== true && !isRemoteSession()) {
+          const keyPage = await startKeyPage({ id: source.id, name: source.name, keyName: source.module.keyName, keyUrl: source.module.keyUrl, keyHelp: source.module.keyHelp }, { keepAlive: true });
+
+          console.log(`Paste your ${source.name} key in this page${openBrowser(keyPage.url) ? ' (opening it in your browser)' : ''}:\n${keyPage.url}\nWaiting for it (10 minutes; Ctrl+C to stop, --terminal to type it here instead)...`);
+
+          const outcome = await keyPage.done;
+
+          console.log(outcome.message);
+          if (!outcome.ok) process.exitCode = 1;
+
+          return;
+        }
+
         if (process.stdin.isTTY && source.module.keyUrl) {
           console.error(`${source.module.keyHelp ?? ''}\nOpening ${source.module.keyUrl}`);
           spawnSync(process.platform === 'darwin' ? 'open' : 'xdg-open', [source.module.keyUrl], { stdio: 'ignore' });

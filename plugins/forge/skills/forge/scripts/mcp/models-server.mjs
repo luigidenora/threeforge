@@ -7,15 +7,21 @@ import { spawn } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { randomUUID } from 'node:crypto';
+import { isRemoteSession, openBrowser, startKeyPage } from '../lib/sources/key-page.mjs';
 import { configDir, findProjectRoot, pluginVersion } from '../lib/paths.mjs';
-import { chooseSources, fetchModel, formatSearch, listSources, login, saveSettings, searchModels, waitingForKey, DEFAULT_CAP } from '../lib/sources/registry.mjs';
+import { chooseSources, fetchModel, formatSearch, listSources, saveSettings, searchModels, waitingForKey, DEFAULT_CAP } from '../lib/sources/registry.mjs';
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), '..', 'cli.mjs');
 const sourcesChosen = () => existsSync(join(configDir(), 'sources.json'));
 
 const pending = new Map();
 let nextId = 1;
-let client = { form: false, url: false };
+// Versions this server speaks: server-to-client requests with elicitationId (2025-11-25 and before). A newer client
+// version (2026-07-28 moved elicitation into tool results) gets the newest one here, never an unchecked echo.
+const LOGIN_WAIT_MS = Number(process.env.FORGE_LOGIN_WAIT_MS ?? 180_000);
+const PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
+let client = { form: false, url: false, codex: false };
 
 function send(message) {
   process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
@@ -42,33 +48,45 @@ async function ask(message, properties, required = []) {
   return result.action === 'accept' ? result.content ?? {} : null;
 }
 
-async function openPage(message, url) {
-  if (!client.url) return false;
-
-  const result = await request('elicitation/create', { mode: 'url', message, url, elicitationId: `forge-${Date.now()}` });
-
-  return result.action === 'accept';
+function notify(method, params) {
+  send({ method, params });
 }
 
-/** Opens the source's key page, asks for the key in a dialog, checks it, stores it. The key never leaves this process. */
+/**
+ * Logs the user in to a library through a one-time page on this machine (scripts/lib/sources/key-page.mjs): the MCP
+ * spec forbids asking for keys in a form field. Claude Code opens the page from a URL dialog and waits for the
+ * completion notification; Codex declines plain-http URLs and other clients have no URL dialog, so the page opens
+ * in the browser directly and the tool returns at once. The key never leaves this process.
+ */
 async function loginFlow(source) {
-  if (!client.form) return `${source.name} needs a key. Run this in your terminal (it opens the page and asks for the key without echoing it): forge model login ${source.id}`;
+  const terminal = `forge model login ${source.id}`;
 
-  await openPage(`${source.name}: ${source.keyHelp ?? 'get your API key'} The page opens in your browser.`, source.keyUrl);
+  if (isRemoteSession()) return `${source.name} needs a key. This session runs on another machine, out of reach of a login page: run \`${terminal} --terminal\` in a terminal there.`;
 
-  const answer = await ask(`Paste your ${source.name} key. It is checked against ${source.name} and stored only for you (${source.keyName}, ~/.config/three.ez/forge/credentials.json); it never enters the conversation.`, {
-    key: { type: 'string', title: `${source.name} key`, description: source.keyHelp ?? '' }
-  }, ['key']);
+  const keyPage = await startKeyPage(source);
 
-  if (answer === null || typeof answer.key !== 'string' || answer.key.trim() === '') return `Not logged in to ${source.name}.`;
+  if (client.url && !client.codex) {
+    const elicitationId = randomUUID();
+    const result = await request('elicitation/create', { mode: 'url', message: `Log in to ${source.name}: paste your key in the page that opens. It is checked and stored only on this computer, never in the conversation.`, url: keyPage.url, elicitationId });
 
-  try {
-    const result = await login(source.id, answer.key);
+    if (result.action !== 'accept') {
+      keyPage.close();
 
-    return `Logged in to ${source.name}${result.who && result.who !== 'ok' ? ` as ${result.who}` : ''}.`;
-  } catch (error) {
-    return `${source.name} refused the key: ${error.message}`;
+      return `Not logged in to ${source.name}.`;
+    }
+
+    // The completion notification closes Claude Code's "waiting for the server" dialog, even after a late save.
+    keyPage.done.then((outcome) => outcome.ok && notify('notifications/elicitation/complete', { elicitationId }));
+
+    // Do not hold the tool for the page's whole life: after 3 minutes it answers, and the page stays open.
+    const outcome = await Promise.race([keyPage.done, new Promise((resolve) => setTimeout(resolve, LOGIN_WAIT_MS, null).unref())]);
+
+    return outcome?.message ?? `The ${source.name} login page is still open: ${keyPage.url} (valid 10 minutes). Paste the key there, then continue.`;
   }
+
+  const opened = openBrowser(keyPage.url);
+
+  return `${opened ? 'Opened' : 'Open'} the ${source.name} login page${opened ? ' in the browser' : ''}: ${keyPage.url} (valid 10 minutes). Paste the key there, then continue. Or run \`${terminal}\` in a terminal.`;
 }
 
 /* ---------- tools ---------- */
@@ -264,8 +282,13 @@ async function handle(message) {
       const elicitation = params.capabilities?.elicitation;
 
       // An empty elicitation capability means form support (the original spec); `url` must be declared.
-      client = { form: elicitation !== undefined && (elicitation.form !== undefined || Object.keys(elicitation).length === 0), url: elicitation?.url !== undefined };
-      send({ id, result: { protocolVersion: params.protocolVersion ?? '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'forge-models', version: pluginVersion() }, instructions: 'Models for forge projects: models_search, then models_fetch (downloads and bakes to public/models/<id>.glb). models_setup only to change libraries, licenses or log in.' } });
+      client = {
+        form: elicitation !== undefined && (elicitation.form !== undefined || Object.keys(elicitation).length === 0),
+        url: elicitation?.url !== undefined,
+        // Codex declares URL dialogs but declines plain-http URLs such as the login page.
+        codex: /codex/i.test(params.clientInfo?.name ?? '')
+      };
+      send({ id, result: { protocolVersion: PROTOCOLS.includes(params.protocolVersion) ? params.protocolVersion : PROTOCOLS[0], capabilities: { tools: {} }, serverInfo: { name: 'forge-models', version: pluginVersion() }, instructions: 'Models for forge projects: models_search, then models_fetch (downloads and bakes to public/models/<id>.glb). models_setup only to change libraries, licenses or log in.' } });
     } else if (method === 'tools/list') {
       send({ id, result: { tools: TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) } });
     } else if (method === 'tools/call') {
