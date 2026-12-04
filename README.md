@@ -1,36 +1,80 @@
 # three.ez AI plugins
 
-Skills, agents and tools that help AI coding agents build three.js / WebGPU apps with the three.ez libraries. Published as one Claude Code marketplace, `three.ez`, and (optionally) one npm package, `@three.ez/ai-plugins`.
+Plugins that make AI coding agents good at three.js / WebGPU. The first one is **forge**: describe the 3D app you want, and your agent picks the right techniques with evidence, generates a solid TypeScript project on the [three.ez](https://www.npmjs.com/org/three.ez) libraries, finds or makes the 3D models, and reviews and tests what it builds.
 
-| Plugin | Install | What it does |
-| --- | --- | --- |
-| [forge](plugins/forge) | `forge@three.ez` | Decide, scaffold, review and teach three.js / WebGPU apps: interview, a local lab that measures the trade-offs, a project generator, review/test/eval agents |
+Works in Claude Code, Codex and any agent that reads skills (opencode, Cursor, Gemini CLI, Amp, Copilot CLI...). **Alpha**: [0.1.0-alpha.1](https://github.com/luigidenora/threeforge/releases/tag/v0.1.0-alpha.1).
+
+## What forge does for you
+
+- **Decisions with evidence.** Renderer (WebGPU or WebGL2), how to draw thousands of objects (`InstancedMesh2`, `BatchedMesh`), culling, LOD, BVH queries or a physics engine: each choice comes with the rule behind it, recorded in `forge.json`.
+- **A lab that measures.** When a choice is close, a local page compares the alternatives live on your machine and writes your pick back.
+- **A project that is right from the start.** Strict TypeScript, Vite, `@three.ez/instanced-mesh`, `@three.ez/stats`, an app core with ordered systems, unit tests, a browser test with draw-call and triangle budgets, and one ADR per decision.
+- **Real models, not boxes.** Models come from free libraries (Poly Haven, Smithsonian 3D, Sketchfab, Poly Pizza) or are made with [Construct](https://github.com/rtmandreyev/construct), then baked once into compressed `.glb` files with LOD levels from `@three.ez/simplify-geometry`.
+- **It checks its own work.** A detector after every edit, a review against your decisions, test writing, a performance audit and a release judge.
+- **It explains as much as you want.** Guided, fluent or expert: the level changes how much it explains, not how much it does.
 
 ## Install
 
 Needs Node.js >= 22. Pick your agent:
 
-**Claude Code** (skill, hooks, agents, models MCP):
+| Agent | Install | You get |
+| --- | --- | --- |
+| **Claude Code** | `claude plugin marketplace add luigidenora/threeforge`<br>`claude plugin install forge@three.ez` | skill, hooks, agents, models MCP |
+| **Codex** | `codex plugin marketplace add luigidenora/threeforge`<br>`codex plugin add forge@three-ez` | skill, models MCP |
+| **Any other agent** | `npx skills add luigidenora/threeforge` | the skill, with its own CLI |
 
-```sh
-claude plugin marketplace add luigidenora/threeforge
-claude plugin install forge@three.ez
-```
+Making models with Construct also needs Python 3.10+ and git. Update later with `claude plugin marketplace update three.ez` or `codex plugin marketplace upgrade three-ez`.
 
-**Codex** (skill and models MCP):
+## Try it in 20 minutes
 
-```sh
-codex plugin marketplace add luigidenora/threeforge
-codex plugin add forge@three-ez
-```
+Open your agent in an empty folder (`mkdir my-forest && cd my-forest`) and follow a typical first session. Type the prompts as they are, or in your own words.
 
-**Any other agent** (opencode, Cursor, Gemini CLI, Amp, Copilot CLI...: the skill, which carries its own CLI):
+**1. Start.** Type `/forge` (or, without slash commands, *"I want to build a three.js app with forge"*). You get a short menu that suggests `/forge new`. The first time it also asks your level: say *"I'm new to 3D"* to see the guided mode.
 
-```sh
-npx skills add luigidenora/threeforge
-```
+**2. Describe your idea.**
 
-Then ask your agent for a three.js app, or type `/forge` where slash commands exist. Try a plugin for one session without installing: `claude --plugin-dir plugins/<name>`.
+> I want a forest with about 5,000 trees to explore on foot, and it should run well on a phone.
+
+It asks a few questions (how many objects, how big the world, mobile or not), then shows its picks, each with the reason: WebGPU renderer, `InstancedMesh2` for the trees, culling, LOD, BVH to walk on the ground. Check that `forge.json` appears and that the picks fit your scene.
+
+**3. See the trade-offs (optional).**
+
+> I'm not sure about culling, can you show me?
+
+A local page opens in your browser and compares the options live, with measurements. Your choice is written back to `forge.json`.
+
+**4. Generate the project.**
+
+> OK, generate the project.
+
+You get the full project; `npm install` and `npm run check` pass. Run `npm run dev` and open the link: a working scene.
+
+**5. Add real models.**
+
+> Replace the placeholder trees with real ones.
+
+It searches Poly Haven (no key needed), downloads, bakes into `public/models/` and loads the files in the scene. It should use `.glb` files, never trees built from cubes and cylinders in code. Or try *"add a street lamp made to measure"* to see Construct.
+
+**6. Review and test.**
+
+> Review the code, then write the tests.
+
+You get the fixes it applied, then `npm test` and `npm run test:browser` with draw calls and triangles checked against the budgets, and the backend they ran on (WebGPU or WebGL2).
+
+**Tell us how it went**: were the questions clear, did the picks make sense for your scene, where did it get stuck (with the exact message)? [Open an issue](https://github.com/luigidenora/threeforge/issues).
+
+## Known limits of the alpha
+
+- Trees from model libraries can bake badly (one reduction ratio for every part; needles mistaken for leaf cards).
+- The lab needs a browser; it has no headless mode.
+- On machines without a real GPU, the generated browser test can fail with "Error resolving queries" (being fixed).
+- `needs: ground` is not used by the generator yet; `forge init` replaces invalid answers without a warning.
+
+The full command list, the models pipeline and the layout are in [plugins/forge](plugins/forge).
+
+---
+
+# For contributors
 
 ## Naming standard
 
