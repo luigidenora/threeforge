@@ -23,26 +23,13 @@
 
 ## Install
 
-Try it for one session:
+| Agent | Install | You get |
+| --- | --- | --- |
+| Claude Code | `claude plugin marketplace add luigidenora/threeforge` then `claude plugin install forge@three.ez` | skill, hooks, agents, models MCP |
+| Codex | `codex plugin marketplace add luigidenora/threeforge` then `codex plugin add forge@three-ez` | skill, models MCP |
+| anything else | `npx skills add luigidenora/threeforge` | the skill (it carries its own CLI, roles, lab and bake) |
 
-```sh
-claude --plugin-dir /path/to/threeforge/plugins/forge
-```
-
-Or install it through its marketplace (a local path, or the GitHub repo); in Claude Code you get the skill plus hooks, agents and the models MCP server:
-
-```sh
-claude plugin marketplace add /path/to/threeforge     # or: luigidenora/threeforge
-claude plugin install forge@three.ez
-```
-
-**Any other harness** (opencode, Codex, Cursor, Gemini CLI, Amp, Copilot CLI...): the skill folder alone is a complete install: CLI, agent roles, lab, bake. Install it with the [skills](https://github.com/vercel-labs/skills) CLI, or copy `plugins/forge/skills/forge/` into the harness's skills folder:
-
-```sh
-npx skills add luigidenora/threeforge
-```
-
-Without hooks or sub-agents the skill tells the agent what to run instead (`forge context`, `forge check`, the role files in `reference/roles/`). The model-library dialogs are an optional MCP server, for any MCP client: `{ "command": "node", "args": ["<skill folder>/scripts/mcp/models-server.mjs"] }`; without it the `forge model` commands do the same.
+The skill folder alone is complete: without hooks or sub-agents it tells the agent what to run instead (`forge context`, `forge check`, the role files in `reference/roles/`), and without the models MCP the `forge model` commands do the same. The models MCP for any other MCP client: `{ "command": "node", "args": ["<skill folder>/scripts/mcp/models-server.mjs"] }`. Try it for one session from a checkout: `claude --plugin-dir /path/to/threeforge/plugins/forge`.
 
 Requires Node.js >= 22 and npm. The lab and the bake toolchain install their pinned dependencies once into `~/.cache/three.ez/forge/` (network needed once). Making models also needs Python 3.10+ and git, once, to fetch the pinned Construct.
 

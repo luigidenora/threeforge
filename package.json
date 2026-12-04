@@ -1,6 +1,6 @@
 {
   "name": "@three.ez/ai-plugins",
-  "version": "0.1.0",
+  "version": "0.1.0-alpha.1",
   "description": "AI plugins for the three.ez libraries (Claude Code marketplace \"three.ez\"): forge decides, scaffolds, reviews and teaches three.js / WebGPU apps.",
   "author": "Luigi Denora (https://github.com/luigidenora)",
   "license": "MIT",

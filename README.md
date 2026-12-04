@@ -8,12 +8,29 @@ Skills, agents and tools that help AI coding agents build three.js / WebGPU apps
 
 ## Install
 
+Needs Node.js >= 22. Pick your agent:
+
+**Claude Code** (skill, hooks, agents, models MCP):
+
 ```sh
-claude plugin marketplace add luigidenora/threeforge     # or a local path to this repository
+claude plugin marketplace add luigidenora/threeforge
 claude plugin install forge@three.ez
 ```
 
-Try a plugin for one session without installing: `claude --plugin-dir plugins/<name>`.
+**Codex** (skill and models MCP):
+
+```sh
+codex plugin marketplace add luigidenora/threeforge
+codex plugin add forge@three-ez
+```
+
+**Any other agent** (opencode, Cursor, Gemini CLI, Amp, Copilot CLI...: the skill, which carries its own CLI):
+
+```sh
+npx skills add luigidenora/threeforge
+```
+
+Then ask your agent for a three.js app, or type `/forge` where slash commands exist. Try a plugin for one session without installing: `claude --plugin-dir plugins/<name>`.
 
 ## Naming standard
 

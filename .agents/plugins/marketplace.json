@@ -1,0 +1,13 @@
+{
+  "name": "three-ez",
+  "owner": { "name": "Luigi Denora" },
+  "metadata": { "description": "AI plugins for the three.ez libraries (Codex marketplace; Claude Code reads .claude-plugin/marketplace.json)." },
+  "plugins": [
+    {
+      "name": "forge",
+      "description": "Decide, scaffold, review and teach three.js / WebGPU apps with a local lab that measures the trade-offs.",
+      "source": "./plugins/forge",
+      "category": "development"
+    }
+  ]
+}

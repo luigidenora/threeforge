@@ -186,7 +186,7 @@ test('the skill folder alone is a complete install: CLI and MCP server run from 
   const bare = (args) => spawnSync(process.execPath, [cli, ...args], { cwd: dir, env, encoding: 'utf8' });
 
   assert.equal(bare(['init', '--dir', dir]).status, 0);
-  assert.match(bare(['context']).stdout, /forge 0\.\d+\.\d+ .*Directives:/s, 'the version comes from SKILL.md, not the plugin');
+  assert.match(bare(['context']).stdout, /forge 0\.\d+\.\d+(-[\w.]+)? .*Directives:/s, 'the version comes from SKILL.md, not the plugin');
   mkdirSync(join(dir, 'src'), { recursive: true });
   writeFileSync(join(dir, 'src/a.ts'), 'export const a = 1;\n');
   assert.equal(bare(['check', 'src/a.ts']).status, 0);
