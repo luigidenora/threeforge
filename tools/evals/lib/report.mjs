@@ -1,4 +1,4 @@
-import { compare, lift, summarize } from './stats.mjs';
+import { compare, efficiency, lift, summarize, validity } from './stats.mjs';
 
 const short = (sha) => (sha.endsWith('-dirty') ? `${sha.slice(0, 10)} (uncommitted)` : sha.slice(0, 10));
 const pct = (v) => (v === null || v === undefined ? '—' : `${(v * 100).toFixed(1)}%`);
@@ -26,6 +26,9 @@ export function comparisonMarkdown(reference, candidate, { title = 'Eval compari
   const counts = runs(candidate);
 
   lines.push(`Series: ${candidate.runner} · ${candidate.model} · CLI ${candidate.cli} · plugin ${candidate.plugin} ${candidate.pluginVersion ?? ''}`.trim());
+  const v = validity(candidate);
+
+  if (!v.ok) lines.push(`**Not valid evidence:** ${v.invalid} of ${v.runs} runs errored (${Object.entries(v.reasons).map(([why, n]) => `${n}× ${why}`).join('; ')}).`, '');
   lines.push(`Candidate ${short(candidate.commit)}: overall ${pct(c.overall)} over ${Object.keys(c.cases).length} cases, ${counts.valid} valid runs${counts.invalid > 0 ? `, ${counts.invalid} errored runs left out` : ''}, cost $${(candidate.costUsd ?? 0).toFixed(2)}.`);
 
   if (reference !== null) {
@@ -40,6 +43,15 @@ export function comparisonMarkdown(reference, candidate, { title = 'Eval compari
     }
 
     if (r.skipped.length > 0) lines.push('', `Not compared: ${r.skipped.map((s) => `${s.name} (${s.reason})`).join(', ')}.`);
+
+    const e = efficiency(reference, candidate);
+
+    if (e.cases > 0) {
+      const ratio = (v) => (v === null ? '—' : `${v >= 1 ? '+' : ''}${((v - 1) * 100).toFixed(0)}%`);
+
+      lines.push('', '## Efficiency (what the harness costs)', '');
+      lines.push(`Tokens per run ${ratio(e.tokens)}, steps per run ${ratio(e.steps)} (geometric mean over ${e.cases} shared cases; read with the score: cheaper and worse is no win).`);
+    }
   }
 
   const l = lift(candidate);

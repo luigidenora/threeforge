@@ -33,18 +33,34 @@ export function frontmatter(text) {
 /** A case folder (prompt.md + graders/*.md) as data. */
 export function readCase(dir, name) {
   const prompt = frontmatter(readFileSync(join(dir, 'prompt.md'), 'utf8'));
-  const gradersDir = join(dir, 'graders');
   const graders = [];
 
-  if (existsSync(gradersDir)) {
-    for (const file of readdirSync(gradersDir).sort()) {
+  // graders/: shared with `claude plugin eval`. checks/: oracles and milestones only this runner applies.
+  for (const folder of ['graders', 'checks']) {
+    const from = join(dir, folder);
+
+    if (!existsSync(from)) continue;
+
+    for (const file of readdirSync(from).sort()) {
       if (!file.endsWith('.md')) continue;
 
-      const { data, body } = frontmatter(readFileSync(join(gradersDir, file), 'utf8'));
+      const { data, body } = frontmatter(readFileSync(join(from, file), 'utf8'));
 
-      graders.push({ name: file.replace(/\.md$/, ''), ...data, weight: typeof data.weight === 'number' ? data.weight : 1, body });
+      graders.push({ name: `${folder === 'checks' ? 'check:' : ''}${file.replace(/\.md$/, '')}`, ...data, weight: typeof data.weight === 'number' ? data.weight : 1, body });
     }
   }
 
-  return { name, dir, prompt: prompt.body, maxTurns: prompt.data.max_turns ?? 20, timeoutSeconds: prompt.data.timeout_seconds ?? null, allowedTools: prompt.data.allowed_tools ?? [], graders };
+  return {
+    name,
+    dir,
+    prompt: prompt.body,
+    maxTurns: prompt.data.max_turns ?? 20,
+    timeoutSeconds: prompt.data.timeout_seconds ?? null,
+    allowedTools: prompt.data.allowed_tools ?? [],
+    // decision: a frozen project state (fixture/) and one next move, sampled many times; task: a whole job.
+    kind: prompt.data.kind ?? 'task',
+    runs: typeof prompt.data.runs === 'number' ? prompt.data.runs : null,
+    fixture: existsSync(join(dir, 'fixture')) ? join(dir, 'fixture') : null,
+    graders
+  };
 }

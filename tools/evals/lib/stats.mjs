@@ -166,3 +166,66 @@ export function accumulate(into, more) {
 
   return merged;
 }
+
+/**
+ * How many runs of a record errored, and why. A session where many runs errored measured the setup (quota, a
+ * broken CLI, a bad config), not the harness: it is rejected, never saved as a point of the series.
+ */
+export function validity(record, { maxInvalidShare = 0.2 } = {}) {
+  const reasons = {};
+  let runs = 0;
+  let invalid = 0;
+
+  for (const arm of [record.cases, record.baseline ?? {}]) {
+    for (const c of Object.values(arm)) {
+      for (const r of c.runs ?? []) {
+        runs++;
+        if (r.valid !== false && typeof r.score === 'number') continue;
+        invalid++;
+
+        const why = String(r.error ?? 'no score').replace(/\s+/g, ' ').trim().slice(0, 80) || 'no output';
+
+        reasons[why] = (reasons[why] ?? 0) + 1;
+      }
+    }
+  }
+
+  const share = runs === 0 ? 1 : invalid / runs;
+
+  return { runs, invalid, share, ok: runs > 0 && share <= maxInvalidShare, reasons };
+}
+
+/** Mean tokens and steps per valid run of each case, over the runs that recorded their usage. */
+export function usage(record) {
+  const cases = {};
+
+  for (const [name, c] of Object.entries(record.cases)) {
+    const used = (c.runs ?? []).filter((r) => r.valid !== false && typeof r.usage?.tokens === 'number');
+
+    if (used.length > 0) cases[name] = { tokens: mean(used.map((r) => r.usage.tokens)), steps: mean(used.map((r) => r.usage.steps ?? 0)), runs: used.length };
+  }
+
+  return cases;
+}
+
+/**
+ * The second regression track: what the harness costs. B / A per shared case (same hash), geometric mean over
+ * cases: tokens 0.9 means B spends 10% fewer tokens per run. Read it with the score: cheaper and worse is no win.
+ */
+export function efficiency(a, b) {
+  const { shared } = sharedCases(a, b);
+  const ua = usage(a);
+  const ub = usage(b);
+  const perCase = {};
+  const logs = { tokens: [], steps: [] };
+
+  for (const name of shared) {
+    if (ua[name] === undefined || ub[name] === undefined) continue;
+    perCase[name] = { a: ua[name], b: ub[name] };
+    for (const k of ['tokens', 'steps']) if (ua[name][k] > 0 && ub[name][k] > 0) logs[k].push(Math.log(ub[name][k] / ua[name][k]));
+  }
+
+  const geo = (values) => (values.length === 0 ? null : Math.exp(mean(values)));
+
+  return { cases: Object.keys(perCase).length, tokens: geo(logs.tokens), steps: geo(logs.steps), perCase };
+}

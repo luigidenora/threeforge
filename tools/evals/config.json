@@ -7,6 +7,7 @@
     "end": "07:00"
   },
   "targetMde": 0.1,
+  "maxInvalidShare": 0.2,
   "claude": {
     "model": "claude-sonnet-5-5",
     "judgeModel": "claude-haiku-5-5",
@@ -23,6 +24,7 @@
     "model": "opencode/deepseek-v4.1-flash-free",
     "judgeModel": "opencode/deepseek-v4.1-flash-free",
     "runs": 5,
-    "timeoutSeconds": 900
+    "timeoutSeconds": 900,
+    "temperature": null
   }
 }

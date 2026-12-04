@@ -5,18 +5,21 @@
 // plugin agents and a different model. Prompts go to opencode's free model providers.
 //
 //   node tools/evals/run-opencode.mjs [--candidate <rev>] [--reference <rev>] [--runs n] [--case <name>]
-//                                     [--ablation auto|none|with-without] [--guarded] [--dry-run]
+//                                     [--ablation auto|none|with-without] [--release] [--guarded] [--dry-run]
+//
+// Read AGENTS.md (Testing) first: decision cases, oracle checks, the validity gate and the efficiency track.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, relative } from 'node:path';
 import { readCase } from './lib/cases.mjs';
 import { loadConfig } from './lib/config.mjs';
-import { grade, TOOL_ALIASES } from './lib/graders.mjs';
+import { grade, scoreOf, TOOL_ALIASES } from './lib/graders.mjs';
 import { inWindow, isQuotaError } from './lib/guards.mjs';
 import { listSeries, readRecord, saveRecord, seriesDir } from './lib/history.mjs';
 import { caseHash, FORMAT, listCases } from './lib/normalize.mjs';
 import { comparisonMarkdown } from './lib/report.mjs';
+import { validity } from './lib/stats.mjs';
 import { pluginVersion, resolveArm } from './lib/worktree.mjs';
 
 function parseArgs(argv) {
@@ -84,6 +87,7 @@ function parseEvents(stdout) {
   const trace = [];
   let texts = [];
   let error = null;
+  const usage = { tokens: 0, cacheRead: 0, steps: 0, tools: 0 };
 
   for (const line of stdout.split('\n')) {
     if (line.trim() === '') continue;
@@ -98,7 +102,16 @@ function parseEvents(stdout) {
 
     const part = event.part ?? {};
 
+    if (event.type === 'step_finish') {
+      const t = part.tokens ?? {};
+
+      usage.steps++;
+      usage.tokens += (t.input ?? 0) + (t.output ?? 0) + (t.reasoning ?? 0);
+      usage.cacheRead += t.cache?.read ?? 0;
+    }
+
     if (event.type === 'tool_use' && typeof part.tool === 'string') {
+      usage.tools++;
       const input = JSON.stringify(part.state?.input ?? {});
 
       tools.push({ name: part.tool, alias: TOOL_ALIASES[part.tool] ?? part.tool, input });
@@ -113,7 +126,7 @@ function parseEvents(stdout) {
     }
   }
 
-  return { tools, trace: trace.join('\n'), lastMessage: texts.join('\n'), error };
+  return { tools, trace: trace.join('\n'), lastMessage: texts.join('\n'), error, usage };
 }
 
 function createdFiles(workDir) {
@@ -158,6 +171,23 @@ async function runCase(theCase, skillDir, arm, index, sha) {
 
   const env = { HOME: home, THREE_EZ_FORGE_CONFIG_DIR: join(home, '.config', 'three.ez', 'forge') };
 
+  // A decision case starts from a frozen state: fixture/work is the project, fixture/home the user's config.
+  if (theCase.fixture !== null) {
+    const work = join(theCase.fixture, 'work');
+    const userHome = join(theCase.fixture, 'home');
+
+    if (existsSync(work) || existsSync(userHome)) {
+      if (existsSync(work)) cpSync(work, workDir, { recursive: true });
+      if (existsSync(userHome)) cpSync(userHome, home, { recursive: true });
+    } else cpSync(theCase.fixture, workDir, { recursive: true });
+  }
+
+  // Less variance where the CLI allows it: a fixed temperature for opencode's default agent.
+  if (typeof settings.temperature === 'number') {
+    mkdirSync(join(home, '.config', 'opencode'), { recursive: true });
+    writeFileSync(join(home, '.config', 'opencode', 'opencode.json'), `${JSON.stringify({ $schema: 'https://opencode.ai/config.json', agent: { build: { temperature: settings.temperature } } }, null, 2)}\n`);
+  }
+
   if (arm === 'plugin') {
     mkdirSync(join(workDir, '.claude', 'skills'), { recursive: true });
     symlinkSync(skillDir, join(workDir, '.claude', 'skills', 'forge'));
@@ -170,7 +200,7 @@ async function runCase(theCase, skillDir, arm, index, sha) {
   const events = parseEvents(r.stdout ?? '');
   const files = createdFiles(workDir);
   const timedOut = r.error?.code === 'ETIMEDOUT';
-  const failure = timedOut ? 'timeout' : r.status !== 0 ? `opencode exited ${r.status}: ${(r.stderr ?? '').slice(-300)}` : events.error;
+  const failure = timedOut ? 'timeout' : r.status !== 0 ? `opencode exited ${r.status}: ${((r.stderr ?? '').trim() || events.error || (r.stdout ?? '')).slice(-300)}` : events.error;
   const run = { lastMessage: events.lastMessage, trace: events.trace, files, tools: events.tools };
   const graders = [];
 
@@ -178,15 +208,19 @@ async function runCase(theCase, skillDir, arm, index, sha) {
 
   if (failure === null || failure === undefined) {
     const judge = judgeWith(runRoot);
+    // Oracle checks run in the same sandbox, on what the session left; $FORGE is the CLI under test.
+    const exec = async (script, { timeoutSeconds }) => {
+      const c = spawnSync('bwrap', sandboxed(runRoot, workDir, { ...env, FORGE: join(skillDir, 'scripts', 'forge') }, ['sh', '-c', script]), { encoding: 'utf8', timeout: timeoutSeconds * 1000 });
 
-    for (const g of theCase.graders) graders.push(await grade(g, run, { judge }));
+      return { status: c.error?.code === 'ETIMEDOUT' ? 'timeout' : c.status, output: `${c.stdout ?? ''}${c.stderr ?? ''}` };
+    };
+
+    for (const g of theCase.graders) graders.push(await grade(g, run, { judge, exec }));
   }
 
-  const counted = graders.filter((g) => g.counted !== false);
-  const total = counted.reduce((s, g) => s + g.weight, 0);
-  const score = total > 0 ? counted.reduce((s, g) => s + (g.passed ? g.weight : 0), 0) / total : null;
+  const score = scoreOf(graders);
 
-  return { score, valid: (failure === null || failure === undefined) && score !== null, error: failure ?? null, seconds: Math.round((Date.now() - started) / 1000), graders: graders.map(({ name, passed, counted: c }) => ({ name, passed, counted: c !== false })) };
+  return { score, valid: (failure === null || failure === undefined) && score !== null, error: failure ?? null, seconds: Math.round((Date.now() - started) / 1000), usage: events.usage, graders: graders.map(({ name, passed, score: part, counted: c }) => ({ name, passed, ...(typeof part === 'number' ? { score: part } : {}), counted: c !== false })) };
 }
 
 const candidateArm = resolveArm(typeof args.candidate === 'string' ? args.candidate : 'HEAD');
@@ -203,13 +237,18 @@ log(`${key.cli}, model ${settings.model}; candidate ${candidate.slice(0, 10)}${r
 if (args['dry-run'] === true) process.exit(0);
 
 let quota = false;
+let invalidSessions = 0;
 
 for (const { sha, dir, date } of [candidateArm, ...(referenceArm !== null && reference !== candidate ? [referenceArm] : [])]) {
   if (quota) break;
 
   const pluginDir = join(dir, 'plugins', plugin);
   const skillDir = join(pluginDir, 'skills', plugin);
-  const caseDirs = listCases(join(pluginDir, 'evals'));
+  // evals/: shared with `claude plugin eval`. evals-decisions/: decision cases with fixtures, this runner only.
+  // evals-release/: long end-to-end demos for the release gate (QA_BEFORE_RELEASES.md), with --release or --case.
+  const caseDirs = { ...listCases(join(pluginDir, 'evals')), ...listCases(join(pluginDir, 'evals-decisions')) };
+
+  if (args.release === true || typeof args.case === 'string') Object.assign(caseDirs, listCases(join(pluginDir, 'evals-release')));
   const record = { format: FORMAT, ...key, commit: sha, commitDate: date, pluginVersion: pluginVersion(pluginDir), judgeModel: settings.judgeModel, startedAt: new Date().toISOString(), costUsd: 0, sessions: 1, cases: {} };
   const arms = sha === candidate && ablation === 'with-without' ? ['plugin', 'baseline'] : ['plugin'];
 
@@ -217,12 +256,16 @@ for (const { sha, dir, date } of [candidateArm, ...(referenceArm !== null && ref
     if (typeof args.case === 'string' && name !== args.case) continue;
 
     const theCase = readCase(caseDir, name);
+
+
     const hash = caseHash(caseDir);
 
     for (const arm of arms) {
       const results = [];
 
-      for (let i = 0; i < runs && !quota; i++) {
+      const caseRuns = typeof args.runs === 'string' ? runs : theCase.runs ?? runs;
+
+      for (let i = 0; i < caseRuns && !quota; i++) {
         const result = await runCase(theCase, skillDir, arm, i, sha);
 
         log(`${sha.slice(0, 8)} ${name} ${arm} #${i + 1}: ${result.valid ? `score ${result.score.toFixed(2)}` : `invalid (${result.error})`} in ${result.seconds}s`);
@@ -233,6 +276,19 @@ for (const { sha, dir, date } of [candidateArm, ...(referenceArm !== null && ref
       if (arm === 'plugin') record.cases[name] = { hash, runs: results };
       else (record.baseline ??= {})[name] = { hash, runs: results };
     }
+  }
+
+  // The validity gate: a session where too many runs errored measured the setup, not the harness.
+  const check = validity(record, { maxInvalidShare: config.maxInvalidShare ?? 0.2 });
+
+  if (!check.ok) {
+    const rejected = join(seriesDir(config.historyDir, key), 'rejected');
+
+    mkdirSync(rejected, { recursive: true });
+    writeFileSync(join(rejected, `${sha.slice(0, 10)}-${Date.now()}.json`), `${JSON.stringify(record, null, 2)}\n`);
+    log(`REJECTED ${sha.slice(0, 10)}: ${check.invalid} of ${check.runs} runs errored (${Object.entries(check.reasons).map(([why, n]) => `${n}× ${why}`).join('; ')}). Not saved to the series; kept in ${rejected}.`);
+    invalidSessions++;
+    continue;
   }
 
   saveRecord(config.historyDir, record);
@@ -250,3 +306,4 @@ if (latest !== null) {
 }
 
 if (quota) log('stopped at a rate limit of the free provider; the saved runs count, the next window continues.');
+if (invalidSessions > 0) process.exitCode = 2;

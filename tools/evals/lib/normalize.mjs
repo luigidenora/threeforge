@@ -9,14 +9,18 @@ import { join } from 'node:path';
  */
 export const FORMAT = 'three.ez-eval/1';
 
-/** Content hash of an eval case (prompt and graders): a changed case is never compared with its old self. */
-export function caseHash(caseDir) {
+/**
+ * Content hash of an eval case (prompt, graders, checks, fixture): a changed case is never compared with its old
+ * self. examples/ is left out: it only tests the graders and never reaches the model.
+ */
+export function caseHash(caseDir, { skip = ['examples'] } = {}) {
   const hash = createHash('sha256');
   const files = [];
   const walk = (dir, prefix) => {
     for (const entry of readdirSync(dir).sort()) {
       const full = join(dir, entry);
 
+      if (prefix === '' && skip.includes(entry)) continue;
       if (statSync(full).isDirectory()) walk(full, `${prefix}${entry}/`);
       else files.push([`${prefix}${entry}`, full]);
     }

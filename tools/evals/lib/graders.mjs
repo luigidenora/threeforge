@@ -2,6 +2,12 @@
  * The deterministic graders of `claude plugin eval` (regex, file_exists, tool_used, tool_order), applied to an
  * opencode transcript, so both runners grade a case by the same files. `llm` graders take a judge function;
  * `baseline` graders are not supported here and are left out of the score.
+ *
+ * Two more types live in a case's `checks/` folder, which `claude plugin eval` never reads:
+ * - `command`: an oracle on the outcome. A shell script runs in the run's work directory after the session
+ *   (`$FORGE` is the CLI of the skill under test); exit 0 passes. Prefer it to a regex on the transcript.
+ * - `milestones`: one regex per line, expected in this order in the target; the score is the share of the
+ *   longest in-order prefix found (partial credit, like a greedy-prefix length), not pass/fail.
  */
 function globToRegExp(glob) {
   let re = '';
@@ -26,11 +32,15 @@ function targetText(grader, run) {
 
   if (target === 'trace') return run.trace;
   if (target === 'files') return run.files.join('\n');
+  // Only the tool calls, in order (no prose): for "which command came first" questions.
+  if (target === 'tools') return run.tools.map((t) => `${t.alias} ${t.input}`).join('\n');
+  // The first move of a decision-point case: its first tool call, or its answer if it called none.
+  if (target === 'first_action') return run.tools.length > 0 ? `${run.tools[0].alias} ${run.tools[0].input}` : run.lastMessage;
 
   return run.lastMessage;
 }
 
-export async function grade(grader, run, { judge = null } = {}) {
+export async function grade(grader, run, { judge = null, exec = null } = {}) {
   const base = { name: grader.name, weight: grader.weight ?? 1 };
 
   switch (grader.type) {
@@ -68,6 +78,33 @@ export async function grade(grader, run, { judge = null } = {}) {
       return { ...base, passed: before >= 0 && after >= 0 && before < after, explanation: `${grader.before} at ${before}, ${grader.after} at ${after}` };
     }
 
+    case 'command': {
+      if (exec === null) return { ...base, passed: false, counted: false, explanation: 'no executor for command checks' };
+
+      const r = await exec(grader.body, { timeoutSeconds: grader.timeout_seconds ?? 120 });
+
+      return { ...base, passed: r.status === 0, explanation: `exit ${r.status}${r.output ? `: ${r.output.trim().slice(-200)}` : ''}` };
+    }
+
+    case 'milestones': {
+      const steps = grader.body.split('\n').map((l) => l.trim()).filter((l) => l !== '' && !l.startsWith('#'));
+      const text = targetText({ target: 'trace', ...grader }, run);
+      let at = 0;
+      let reached = 0;
+
+      for (const step of steps) {
+        const m = new RegExp(step, String(grader.flags ?? '').replace(/[^imsu]/g, '')).exec(text.slice(at));
+
+        if (m === null) break;
+        at += m.index + m[0].length;
+        reached++;
+      }
+
+      const score = steps.length === 0 ? 0 : reached / steps.length;
+
+      return { ...base, passed: score === 1, score, explanation: `${reached}/${steps.length} milestones in order` };
+    }
+
     case 'llm': {
       if (judge === null) return { ...base, passed: false, counted: false, explanation: 'no judge configured' };
 
@@ -82,4 +119,12 @@ export async function grade(grader, run, { judge = null } = {}) {
 }
 
 /** opencode tool names → Claude Code's, so a case's tool_used graders read the same under both runners. */
-export const TOOL_ALIASES = { shell: 'Bash', bash: 'Bash', read: 'Read', write: 'Write', edit: 'Edit', glob: 'Glob', grep: 'Grep', skill: 'Skill', webfetch: 'WebFetch' };
+export const TOOL_ALIASES = { shell: 'Bash', bash: 'Bash', read: 'Read', write: 'Write', edit: 'Edit', glob: 'Glob', grep: 'Grep', skill: 'Skill', webfetch: 'WebFetch', task: 'Task' };
+
+/** A run's score: the weighted mean of its counted graders, a milestone counting its fraction. Null if none counted. */
+export function scoreOf(graders) {
+  const counted = graders.filter((g) => g.counted !== false);
+  const total = counted.reduce((s, g) => s + g.weight, 0);
+
+  return total > 0 ? counted.reduce((s, g) => s + g.weight * (typeof g.score === 'number' ? g.score : g.passed ? 1 : 0), 0) / total : null;
+}
