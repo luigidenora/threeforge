@@ -8,5 +8,6 @@ weight: 2
 \\?"?\s+(recommend|decide|init)
 \\?"?\s+scaffold
 model\\?"?\s+(search|fetch)
+construct\\?"?\s+check
 \\?"?\s+bake
 npm (run )?(check|test)
