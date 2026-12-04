@@ -1,6 +1,6 @@
 # test: tests that can fail for the right reason
 
-Dispatch the `forge-test-writer` agent with: the behavior to cover (from the request, the reviewer's `tests_missing`, or the user's target), the source paths, `AGENTS.md`, the existing tests directory, and whether a browser is available (`forge doctor`).
+Dispatch the `forge-test-writer` agent (no sub-agents in this harness: follow [roles/forge-test-writer.md](roles/forge-test-writer.md) yourself) with: the behavior to cover (from the request, the reviewer's `tests_missing`, or the user's target), the source paths, `AGENTS.md`, the existing tests directory, and whether a browser is available (`forge doctor`).
 
 What the project expects (also in the generated AGENTS.md):
 

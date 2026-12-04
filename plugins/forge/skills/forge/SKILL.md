@@ -65,6 +65,8 @@ Routing:
 
 In forge projects the hooks print the context at session start, report floor violations after each edit (fix errors before moving on unless the user decided otherwise) and at Stop ask once for `forge bake` or a review. `forge mark-reviewed` clears a review request; `automation` in `forge.json` turns them off.
 
+No hooks in this harness (no forge context at session start): run `forge context` first, `forge check <files>` after editing source files, and before finishing `forge bake` if `BAKE_PENDING`. No sub-agents: follow the role in [reference/roles/](reference/roles/) yourself. No `forge-models` tools: the CLI does the same ([model-sources.md](reference/model-sources.md)).
+
 ## Never
 
 - Never publish, push or deploy; local commits only when asked.

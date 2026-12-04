@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -173,4 +173,37 @@ test('nextStep follows the routing order and labSnapshot mirrors it', async () =
   assert.equal(nextStep({ project: { ...base, scaffolded: true, dirty: ['a.ts'] } }).command, '/forge review');
   assert.equal(nextStep({ project: { ...base, scaffolded: true } }).command, '/forge audit');
   assert.equal(labSnapshot(mkdtempSync(join(tmpdir(), 'forge-empty-'))).connected, false);
+});
+
+test('the skill folder alone is a complete install: CLI and MCP server run from a bare copy', () => {
+  const skill = join(dirname(CLI), '..');
+  const copy = join(sandbox, 'bare-skill');
+
+  cpSync(skill, copy, { recursive: true, filter: (src) => !src.includes('node_modules') });
+
+  const cli = join(copy, 'scripts', 'cli.mjs');
+  const dir = project('bare');
+  const bare = (args) => spawnSync(process.execPath, [cli, ...args], { cwd: dir, env, encoding: 'utf8' });
+
+  assert.equal(bare(['init', '--dir', dir]).status, 0);
+  assert.match(bare(['context']).stdout, /forge 0\.\d+\.\d+ .*Directives:/s, 'the version comes from SKILL.md, not the plugin');
+  mkdirSync(join(dir, 'src'), { recursive: true });
+  writeFileSync(join(dir, 'src/a.ts'), 'export const a = 1;\n');
+  assert.equal(bare(['check', 'src/a.ts']).status, 0);
+
+  const lines = [
+    { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 't', version: '1' } } },
+    { jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }
+  ].map((m) => JSON.stringify(m)).join('\n');
+  const mcp = spawnSync(process.execPath, [join(copy, 'scripts', 'mcp', 'models-server.mjs')], { cwd: dir, env, input: `${lines}\n`, encoding: 'utf8', timeout: 10000 });
+  const [init, list] = mcp.stdout.trim().split('\n').map((l) => JSON.parse(l));
+
+  assert.notEqual(init.result.serverInfo.version, '0.0.0');
+  assert.deepEqual(list.result.tools.map((t) => t.name).sort(), ['models_fetch', 'models_search', 'models_setup']);
+});
+
+test('the Claude Code agents are copies of the roles in the skill', () => {
+  const sync = spawnSync(process.execPath, [join(dirname(CLI), 'dev', 'sync-agents.mjs'), '--check'], { encoding: 'utf8' });
+
+  assert.equal(sync.status, 0, `${sync.stderr}run scripts/dev/sync-agents.mjs after editing reference/roles/`);
 });

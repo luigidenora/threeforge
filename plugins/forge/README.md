@@ -29,12 +29,20 @@ Try it for one session:
 claude --plugin-dir /path/to/ai-plugins/plugins/forge
 ```
 
-Or install it through its marketplace (a local path, or the GitHub repo):
+Or install it through its marketplace (a local path, or the GitHub repo); in Claude Code you get the skill plus hooks, agents and the models MCP server:
 
 ```sh
 claude plugin marketplace add /path/to/ai-plugins     # or: luigidenora/ai-plugins
 claude plugin install forge@three.ez
 ```
+
+**Any other harness** (opencode, Codex, Cursor, Gemini CLI, Amp, Copilot CLI...): the skill folder alone is a complete install: CLI, agent roles, lab, bake. Install it with the [skills](https://github.com/vercel-labs/skills) CLI, or copy `plugins/forge/skills/forge/` into the harness's skills folder:
+
+```sh
+npx skills add luigidenora/ai-plugins
+```
+
+Without hooks or sub-agents the skill tells the agent what to run instead (`forge context`, `forge check`, the role files in `reference/roles/`). The model-library dialogs are an optional MCP server, for any MCP client: `{ "command": "node", "args": ["<skill folder>/scripts/mcp/models-server.mjs"] }`; without it the `forge model` commands do the same.
 
 Requires Node.js >= 22 and npm. The lab and the bake toolchain install their pinned dependencies once into `~/.cache/three.ez/forge/` (network needed once). Making models also needs Python 3.10+ and git, once, to fetch the pinned Construct.
 
@@ -68,7 +76,7 @@ Models from libraries go through the plugin's `forge-models` MCP server: `models
 | `skills/forge/lab/` | The lab (Vite app) with five scenes |
 | `skills/forge/templates/` | Base project and modules (`files@<decision>=<option>` for variants) |
 | `skills/forge/reference/` | Playbooks per command, the code floor, topic references |
-| `agents/` | `forge-reviewer`, `forge-test-writer`, `forge-perf-auditor`, `forge-judge` |
+| `agents/` | `forge-reviewer`, `forge-test-writer`, `forge-perf-auditor`, `forge-judge`: copies of `skills/forge/reference/roles/` (`scripts/dev/sync-agents.mjs`) |
 | `hooks/hooks.json` | SessionStart context, PostToolUse detector, Stop bake request and review reminder |
 | `evals/` | Eval cases scored by `claude plugin eval` and by the free opencode series ([tools/evals](../../tools/evals/README.md)) |
 | `evals/` | `claude plugin eval` cases |

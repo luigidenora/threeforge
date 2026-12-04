@@ -1,6 +1,6 @@
 # judge: release evaluation
 
-Dispatch the `forge-judge` agent with the project root, the user level, the resolved CLI path (`<skill>/scripts/forge`), and the latest review/audit results if any. It runs the gates itself (`npm run check`, `npm run test:browser` when a browser exists, `forge check src`) and scores seven criteria from 0 to 4 with evidence:
+Dispatch the `forge-judge` agent (no sub-agents in this harness: follow [roles/forge-judge.md](roles/forge-judge.md) yourself) with the project root, the user level, the resolved CLI path (`<skill>/scripts/forge`), and the latest review/audit results if any. It runs the gates itself (`npm run check`, `npm run test:browser` when a browser exists, `forge check src`) and scores seven criteria from 0 to 4 with evidence:
 
 1. Decision fidelity: the code implements what `forge.json` records; ADRs are true.
 2. Architecture: renderer isolation, systems with one concern, config instead of literals.

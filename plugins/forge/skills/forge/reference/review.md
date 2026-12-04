@@ -6,7 +6,7 @@ Scope: the files waiting for review (`forge context` → `REVIEW_PENDING`, list 
 
 0. **Size.** A small change (3 files or fewer, detector clean after step 1, no decision touched) needs no sub-agent: review it yourself against [floor.md](floor.md), `forge.json` and AGENTS.md, apply what is material, run the tests, then step 5. Use the `forge-reviewer` agent for anything larger, or when the user asks for it.
 1. **Mechanical pass.** `forge check <paths>` (detector, all severities) and `npm run lint` + `npm run typecheck` if the project has them. Keep the output; do not fix yet.
-2. **Reviewer.** Dispatch the `forge-reviewer` agent with this packet:
+2. **Reviewer.** Dispatch the `forge-reviewer` agent with this packet (no sub-agents in this harness: follow [roles/forge-reviewer.md](roles/forge-reviewer.md) yourself with it):
    - the user's request that led to the change, in one or two sentences;
    - the paths to review;
    - `forge.json` path, `AGENTS.md` path, `docs/decisions/` path;

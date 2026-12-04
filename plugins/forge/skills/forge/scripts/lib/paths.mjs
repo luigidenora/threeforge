@@ -4,7 +4,6 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const SKILL_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-export const PLUGIN_ROOT = resolve(SKILL_DIR, '..', '..');
 export const CATALOG_DIR = join(SKILL_DIR, 'catalog');
 export const TEMPLATES_DIR = join(SKILL_DIR, 'templates');
 export const LAB_DIR = join(SKILL_DIR, 'lab');
@@ -19,9 +18,10 @@ export function loadCatalog() {
   return catalogCache;
 }
 
+/** The version in SKILL.md's frontmatter: the skill folder alone is a complete install, on any harness. */
 export function pluginVersion() {
   try {
-    return JSON.parse(readFileSync(join(PLUGIN_ROOT, '.claude-plugin', 'plugin.json'), 'utf8')).version;
+    return /^version:\s*([^\s]+)\s*$/m.exec(readFileSync(join(SKILL_DIR, 'SKILL.md'), 'utf8'))?.[1] ?? '0.0.0';
   } catch {
     return '0.0.0';
   }

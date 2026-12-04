@@ -1,6 +1,6 @@
 # audit: measure, then explain
 
-Dispatch the `forge-perf-auditor` agent with: the project root, the budgets (`src/config.ts`), the decisions (`forge.json`), the target devices, which browser tooling is available (chrome-devtools MCP tools, `CHROMIUM_PATH`), and the resolved path of the CLI (`<skill>/scripts/forge`) for `forge check`.
+Dispatch the `forge-perf-auditor` agent (no sub-agents in this harness: follow [roles/forge-perf-auditor.md](roles/forge-perf-auditor.md) yourself) with: the project root, the budgets (`src/config.ts`), the decisions (`forge.json`), the target devices, which browser tooling is available (chrome-devtools MCP tools, `CHROMIUM_PATH`), and the resolved path of the CLI (`<skill>/scripts/forge`) for `forge check`.
 
 The auditor:
 1. runs `npm run test:browser` (budget assertions and the backend line);
