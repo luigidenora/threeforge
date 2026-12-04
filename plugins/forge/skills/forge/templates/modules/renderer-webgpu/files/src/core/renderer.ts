@@ -14,18 +14,42 @@ export interface RendererOptions {
   readonly forceWebGL?: boolean;
 }
 
-/** Creates WebGPURenderer (WebGPU, automatic WebGL2 fallback) and waits for its backend. */
+/**
+ * Creates WebGPURenderer (WebGPU, automatic WebGL2 fallback) and waits for its backend. A software WebGPU adapter
+ * also runs the WebGL2 backend (see `onlyFallbackAdapter`).
+ */
 export async function createRenderer(canvas: HTMLCanvasElement, options: RendererOptions = {}): Promise<AppRenderer> {
   const renderer = new WebGPURenderer({
     canvas,
     antialias: true,
-    forceWebGL: options.forceWebGL === true,
+    forceWebGL: options.forceWebGL === true || (await onlyFallbackAdapter()),
     trackTimestamp: import.meta.env.DEV
   });
 
   await renderer.init();
 
   return renderer;
+}
+
+/**
+ * True when the only WebGPU adapter is a software fallback. Chromium started with --enable-unsafe-webgpu on a machine
+ * without a GPU (CI runners, containers) offers SwiftShader, which renders but cannot back a canvas swap chain: the first
+ * present loses the WebGPU context and every pending GPU promise rejects ("Instance dropped"). Asks with the options
+ * WebGPUBackend uses; a missing adapter is left to three's own fallback.
+ */
+async function onlyFallbackAdapter(): Promise<boolean> {
+  const gpu = (navigator as { readonly gpu?: GPU }).gpu;
+
+  if (gpu === undefined) return false;
+
+  try {
+    const request: GPURequestAdapterOptions & { featureLevel: string } = { featureLevel: 'compatibility' };
+    const adapter = await gpu.requestAdapter(request);
+
+    return adapter?.info.isFallbackAdapter === true;
+  } catch {
+    return false;
+  }
 }
 
 /** setAnimationLoop waits for the backend and supports XR; never drive WebGPURenderer with requestAnimationFrame. */

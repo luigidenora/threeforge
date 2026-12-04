@@ -24,6 +24,7 @@ Otherwise WebGPURenderer: one codebase, WebGPU where available, compute and TSL.
 ## Testing consequences
 
 - Headless Chromium with `--enable-unsafe-webgpu --enable-features=Vulkan --use-angle=vulkan` can get a real WebGPU adapter (on the machine this plugin was built on: the AMD RDNA 3 GPU through Vulkan); without those flags it runs the WebGL2 fallback, often on a software GPU. Log the backend in every test and measurement.
+- With those flags but no GPU (CI runners, containers) Chromium offers a SwiftShader adapter (`adapter.info.isFallbackAdapter`) that renders but cannot back a canvas swap chain: the first present loses the WebGPU context, and pending `mapAsync` (timestamp queries) and `popErrorScope` calls reject with "Instance dropped". The scaffold's `createRenderer` runs the WebGL2 backend on a fallback adapter.
 - The fallback never certifies WebGPU and vice versa: behavior differs (BatchedMesh draw counts, precision, limits).
 
 ## Lab
