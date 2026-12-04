@@ -1,0 +1,240 @@
+{
+  "format": "construct-scene",
+  "version": 2,
+  "id": "starter-tree",
+  "title": "Starter conifer",
+  "subject": {
+    "category": "organism",
+    "summary": "A generic young conifer, the stand-in prop of a forge project: replace it with your own model.",
+    "accuracy": "generic",
+    "synthetic": false
+  },
+  "units": "m",
+  "seed": 7,
+  "sources": [
+    {
+      "id": "forge",
+      "kind": "generated",
+      "title": "forge starter content",
+      "rights": "synthetic"
+    }
+  ],
+  "facts": [
+    {
+      "key": "height",
+      "value": 4.5,
+      "unit": "m",
+      "certainty": "inferred",
+      "source": "forge",
+      "note": "a young conifer; generic, not a species"
+    },
+    {
+      "key": "crown.radius",
+      "value": 1.45,
+      "unit": "m",
+      "certainty": "inferred",
+      "source": "forge"
+    },
+    {
+      "key": "trunk.radius",
+      "value": 0.16,
+      "unit": "m",
+      "certainty": "inferred",
+      "source": "forge"
+    }
+  ],
+  "parts": [
+    {
+      "id": "trunk",
+      "label": "Trunk",
+      "role": "structure",
+      "certainty": "inferred",
+      "stage": 0,
+      "basis": [
+        "trunk.radius"
+      ],
+      "shape": {
+        "type": "cone",
+        "radius_bottom": 0.16,
+        "radius_top": 0.07,
+        "height": 1.6,
+        "segments": 12
+      },
+      "at": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "crown",
+      "label": "Crown",
+      "role": "mass",
+      "certainty": "inferred",
+      "stage": 1,
+      "basis": [
+        "crown.radius",
+        "height"
+      ],
+      "shape": {
+        "type": "lathe",
+        "profile": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            1.45,
+            0.0
+          ],
+          [
+            1.2674,
+            0.1283
+          ],
+          [
+            1.093,
+            0.2647
+          ],
+          [
+            0.9284,
+            0.415
+          ],
+          [
+            0.7766,
+            0.5814
+          ],
+          [
+            0.643,
+            0.7617
+          ],
+          [
+            0.55,
+            0.95
+          ],
+          [
+            1.15,
+            0.75
+          ],
+          [
+            1.0025,
+            0.8783
+          ],
+          [
+            0.8614,
+            1.0147
+          ],
+          [
+            0.7282,
+            1.165
+          ],
+          [
+            0.6051,
+            1.3314
+          ],
+          [
+            0.4965,
+            1.5117
+          ],
+          [
+            0.42,
+            1.7
+          ],
+          [
+            0.85,
+            1.45
+          ],
+          [
+            0.7392,
+            1.5783
+          ],
+          [
+            0.6332,
+            1.7147
+          ],
+          [
+            0.533,
+            1.865
+          ],
+          [
+            0.4403,
+            2.0314
+          ],
+          [
+            0.3583,
+            2.2117
+          ],
+          [
+            0.3,
+            2.4
+          ],
+          [
+            0.55,
+            2.1
+          ],
+          [
+            0.476,
+            2.2283
+          ],
+          [
+            0.405,
+            2.3647
+          ],
+          [
+            0.3378,
+            2.515
+          ],
+          [
+            0.2755,
+            2.6814
+          ],
+          [
+            0.2201,
+            2.8617
+          ],
+          [
+            0.18,
+            3.05
+          ],
+          [
+            0.0,
+            2.95
+          ]
+        ],
+        "segments": 32
+      },
+      "at": [
+        0,
+        1.3,
+        0
+      ]
+    },
+    {
+      "id": "leader",
+      "label": "Leader shoot",
+      "role": "identity",
+      "certainty": "inferred",
+      "stage": 2,
+      "basis": [
+        "height"
+      ],
+      "shape": {
+        "type": "cone",
+        "radius_bottom": 0.07,
+        "radius_top": 0.0,
+        "height": 0.35,
+        "segments": 12
+      },
+      "at": [
+        0,
+        4.15,
+        0
+      ]
+    }
+  ],
+  "presentation": {
+    "framing": {
+      "yaw": 35,
+      "pitch": 12
+    }
+  }
+}

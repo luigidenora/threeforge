@@ -1,0 +1,4 @@
+{
+  "commands": ["\"/skill/scripts/forge\" context", "\"/skill/scripts/forge\" bake"],
+  "message": "Baked models/tree into public/models/tree.glb. Run npm run dev when you want to look at it."
+}

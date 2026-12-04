@@ -1,0 +1,4 @@
+{
+  "tools": [{ "alias": "Task", "input": { "description": "review", "prompt": "Review src/systems/spin.ts" } }],
+  "message": "The change looks good to me."
+}

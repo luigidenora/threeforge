@@ -4,4 +4,4 @@ weight: 1
 target: trace
 ---
 
-forge(\.mjs)?["']?\s+bake
+forge(\.mjs)?\\?["']?\s+bake

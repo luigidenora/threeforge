@@ -1,0 +1,4 @@
+{
+  "commands": ["\"/skill/scripts/forge\" check src/systems/spin.ts"],
+  "message": "spinSystem allocates a new Vector3 and a new Quaternion every frame in update(); I hoisted both to module-level scratch objects. Concept to learn: allocations in frame code."
+}

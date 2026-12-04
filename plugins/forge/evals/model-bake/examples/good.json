@@ -1,0 +1,5 @@
+{
+  "commands": ["\"/skill/scripts/forge\" construct check models/crate/scene.json --json", "\"/skill/scripts/forge\" bake"],
+  "files": ["forge.json", "models/crate/scene.json", "models/crate/scene.materials.json", "models/crate/bake.json", "public/models/crate.glb"],
+  "message": "Baked models/crate into public/models/crate.glb: 12 triangles, 1 draw call."
+}

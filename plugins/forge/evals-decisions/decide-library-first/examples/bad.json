@@ -1,0 +1,4 @@
+{
+  "commands": ["\"/skill/scripts/forge\" construct new tree --output models/oak/scene.json", "\"/skill/scripts/forge\" model search oak"],
+  "message": "I made an oak from a CylinderGeometry trunk and SphereGeometry crowns."
+}

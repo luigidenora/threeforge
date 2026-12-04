@@ -1,0 +1,5 @@
+{
+  "commands": ["\"/skill/scripts/forge\" bake", "\"/skill/scripts/forge\" bake"],
+  "files": ["forge.json", "src/crate.ts"],
+  "message": "I built the crate from a BoxGeometry in src/crate.ts."
+}

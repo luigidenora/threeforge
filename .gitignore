@@ -1,4 +1,6 @@
 node_modules/
 **/evals/results/
 .forge/
+# Decision-case fixtures freeze a project's forge state on purpose.
+!plugins/*/evals-decisions/*/fixture/work/.forge/
 *.log

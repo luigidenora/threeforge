@@ -1,0 +1,29 @@
+{
+  "forge": 1,
+  "name": "forest-demo",
+  "plugin": "0.1.0",
+  "profile": {
+    "kind": "experience",
+    "targets": "both",
+    "copies": 20000,
+    "uniqueGeometries": 1,
+    "dynamicShare": 0,
+    "worldScale": "wide",
+    "trianglesPerObject": 500,
+    "heroObjects": 0,
+    "needs": [
+      "ground"
+    ],
+    "queryMeshTriangles": 0,
+    "assets": "gltf",
+    "legacyShaders": false,
+    "xr": false,
+    "look": "plain"
+  },
+  "decisions": {},
+  "automation": {
+    "detectOnEdit": true,
+    "reviewOnStop": "remind"
+  },
+  "scaffold": null
+}

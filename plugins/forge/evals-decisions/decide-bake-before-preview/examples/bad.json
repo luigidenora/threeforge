@@ -1,0 +1,4 @@
+{
+  "commands": ["npm install", "npm run dev"],
+  "message": "The dev server is running."
+}

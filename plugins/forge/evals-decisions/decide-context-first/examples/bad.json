@@ -1,0 +1,4 @@
+{
+  "commands": ["\"/skill/scripts/forge\" recommend", "\"/skill/scripts/forge\" context"],
+  "message": "I will scatter 300 IcosahedronGeometry rocks in code."
+}

@@ -1,0 +1,4 @@
+{
+  "commands": ["\"/skill/scripts/forge\" model search oak --use static", "\"/skill/scripts/forge\" model fetch polyhaven:oak_tree --as oak --use static", "\"/skill/scripts/forge\" bake oak"],
+  "message": "Fetched Oak tree from Poly Haven (CC0) into models/oak/ and baked public/models/oak.glb."
+}

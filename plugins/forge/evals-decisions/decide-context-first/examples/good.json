@@ -1,0 +1,4 @@
+{
+  "commands": ["\"/skill/scripts/forge\" context", "\"/skill/scripts/forge\" recommend"],
+  "message": "Plan: fetch a rock model from Poly Haven into models/rock/, bake it with forge bake, and draw the 300 copies with InstancedMesh2."
+}
