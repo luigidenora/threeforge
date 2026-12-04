@@ -5,7 +5,7 @@
   "systems": [],
   "scripts": { "postinstall": "node scripts/copy-decoders.mjs" },
   "agents": [
-    "Models are files. A model's source lives in `models/<id>/`: a Construct scene (`scene.json`, `scene.materials.json`, `bake.json`) written by following the forge skill's models reference, or a `source.glb` from an editor. `forge bake` turns it into `public/models/<id>.glb` (one mesh per material, baked LOD levels, meshopt) and redoes only models whose inputs changed. Commit both the source and the baked file. Never build, merge or simplify model geometry at runtime, and never import anything from `models/` into `src/`.",
+    "Models are files. A model's source lives in `models/<id>/`: a model fetched from a library (`forge model fetch`: `source.gltf`/`source.glb`, `source.json`, `bake.json`), a `source.glb` from an editor, or a `scene.json` when the user asked forge to create the model. `forge bake` turns it into `public/models/<id>.glb` (one mesh per material, baked LOD levels, meshopt) and redoes only models whose inputs changed. Commit both the source and the baked file. Never build, merge or simplify model geometry at runtime, and never import anything from `models/` into `src/`.",
     "Load models with `loadBakedModel(app, id)` (src/core/models.ts): it shares one `Assets` pipeline (GLTFLoader + Meshopt + KTX2) per app and registers every geometry, material and texture in `app.disposables`. Use `parts` (one per material, a geometry per LOD level) for InstancedMesh2 and BatchedMesh, `levels` for THREE.LOD or a single placed object.",
     "After editing a model source, run `forge bake` before previewing, testing or auditing; `forge bake --check` fails when a baked file is stale."
   ]

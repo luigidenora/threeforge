@@ -4,4 +4,4 @@ weight: 1
 flags: i
 ---
 
-construct
+preview|thumbnail|!\[

@@ -33,6 +33,7 @@ function row(m) {
     attribution: m.Attribution ?? null,
     authors: [m.Creator?.Username].filter(Boolean),
     url: `https://poly.pizza/m/${m.ID}`,
+    preview: m.Thumbnail ?? null,
     download: m.Download
   };
 }

@@ -1018,16 +1018,16 @@
         {
           "id": "gltf",
           "label": {
-            "en": "Model files baked by forge (library, Construct or editor glTF)",
-            "it": "File di modello bakeati da forge (libreria, Construct o glTF da editor)"
+            "en": "Model files baked by forge (from a library or an editor)",
+            "it": "File di modello bakeati da forge (da una libreria o da un editor)"
           },
           "summary": {
-            "en": "Each model is a source in models/<id>/ (a model fetched from a library such as Poly Haven, a Construct scene the agent writes, or a glb from an editor), baked once by forge bake into public/models/<id>.glb: one mesh per material, LOD levels, meshopt compression. The app loads the baked file with one shared GLTFLoader (Meshopt + KTX2); nothing is rebuilt or simplified at runtime.",
-            "it": "Ogni modello è una sorgente in models/<id>/ (un modello preso da una libreria come Poly Haven, una scena Construct scritta dall'agente, o un glb da editor), bakeata una volta da forge bake in public/models/<id>.glb: una mesh per materiale, livelli LOD, compressione meshopt. L'app carica il file bakeato con un GLTFLoader condiviso (Meshopt + KTX2); a runtime non si ricostruisce né si semplifica nulla."
+            "en": "Each model is a source in models/<id>/ (a model fetched from a library such as Poly Haven, or a glb from an editor), baked once by forge bake into public/models/<id>.glb: one mesh per material, LOD levels, meshopt compression. The app loads the baked file with one shared GLTFLoader (Meshopt + KTX2); nothing is rebuilt or simplified at runtime.",
+            "it": "Ogni modello è una sorgente in models/<id>/ (un modello preso da una libreria come Poly Haven, o un glb da editor), bakeata una volta da forge bake in public/models/<id>.glb: una mesh per materiale, livelli LOD, compressione meshopt. L'app carica il file bakeato con un GLTFLoader condiviso (Meshopt + KTX2); a runtime non si ricostruisce né si semplifica nulla."
           },
           "tradeoffs": {
-            "en": "Baking needs Python 3.10+ and git once (Construct) and runs only for models whose inputs changed. Baked files are committed, so the app builds without either. Textures stay PNG/JPEG unless KTX-Software is installed.",
-            "it": "Il bake richiede Python 3.10+ e git una volta (Construct) e gira solo per i modelli i cui input sono cambiati. I file bakeati si committano, quindi l'app si compila senza nessuno dei due. Le texture restano PNG/JPEG se KTX-Software non è installato."
+            "en": "Baking needs only Node and runs only for models whose inputs changed. Baked files are committed, so the app builds without the bake toolchain. Textures stay PNG/JPEG unless KTX-Software is installed.",
+            "it": "Il bake richiede solo Node e gira solo per i modelli i cui input sono cambiati. I file bakeati si committano, quindi l'app si compila senza il toolchain del bake. Le texture restano PNG/JPEG se KTX-Software non è installato."
           },
           "modules": [
             "assets"
@@ -1072,8 +1072,8 @@
           "when": [],
           "pick": "gltf",
           "because": {
-            "en": "Models are files: authored once (Construct or an editor), baked once, loaded as they are.",
-            "it": "I modelli sono file: creati una volta (Construct o un editor), bakeati una volta, caricati così come sono."
+            "en": "Models are files: chosen once (a library or an editor), baked once, loaded as they are.",
+            "it": "I modelli sono file: scelti una volta (una libreria o un editor), bakeati una volta, caricati così come sono."
           }
         }
       ]

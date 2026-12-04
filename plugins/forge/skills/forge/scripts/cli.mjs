@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { decisionById, optionById, text } from '../catalog/engine.mjs';
 import { acceptRecommendations, evaluate, initBlueprint, readBlueprint, recordDecision } from './lib/blueprint.mjs';
 import { contextText, signals } from './lib/context.mjs';
@@ -36,7 +36,7 @@ Usage: forge <command> [options]
                                        overwrites: new files are written, changed hubs proposed in
                                        .forge/proposed/
   bake [ids...] [--check] [--force] [--json]
-                                       Bake models/<id>/ (Construct scene or source.glb) into
+                                       Bake models/<id>/ (a library model or source.glb) into
                                        public/models/<id>.glb: only what changed; --check writes
                                        nothing and fails when a model is stale
   model search <query...> [--category c] [--use instanced|static] [--max-triangles n]
@@ -202,7 +202,11 @@ function readSecret(prompt) {
   });
 }
 
-function doctor() {
+/**
+ * Construct (and the Python it needs) is only for users who ask to create models: its rows show only with --construct
+ * or in a project that already has Construct scenes, so no agent goes installing Python for anything else.
+ */
+function doctor({ construct = false } = {}) {
   const rows = [];
   const major = Number(process.versions.node.split('.')[0]);
 
@@ -216,13 +220,18 @@ function doctor() {
   const found = process.env.CHROMIUM_PATH ?? browsers.find((b) => existsSync(b));
 
   rows.push([found === undefined ? 'warn' : 'ok', found === undefined ? 'no Chromium found: set CHROMIUM_PATH for browser tests' : `browser for tests: ${found}`]);
-  const python = findPython();
-  const git = spawnSync('git', ['--version'], { encoding: 'utf8' });
-  const construct = constructStatus();
+  const root = findProjectRoot();
+  const hasScenes = root !== null && existsSync(join(root, 'models')) && readdirSync(join(root, 'models')).some((id) => existsSync(join(root, 'models', id, 'scene.json')));
 
-  rows.push([python === null ? 'warn' : 'ok', python === null ? 'no Python 3.10+: needed by Construct to make models (forge bake)' : `python ${python.version} (Construct)`]);
-  rows.push([git.status === 0 ? 'ok' : 'warn', git.status === 0 ? git.stdout.trim() : 'no git: needed once to fetch Construct']);
-  rows.push([construct.installed ? 'ok' : 'info', construct.installed ? `construct ${construct.override ? 'override' : CONSTRUCT.tag}: ${construct.skillDir}` : `construct ${CONSTRUCT.tag}: fetched on first use (forge construct --where)`]);
+  if (construct || hasScenes) {
+    const python = findPython();
+    const git = spawnSync('git', ['--version'], { encoding: 'utf8' });
+    const status = constructStatus();
+
+    rows.push([python === null ? 'warn' : 'ok', python === null ? 'no Python 3.10+: needed only to create models with Construct' : `python ${python.version} (Construct)`]);
+    rows.push([git.status === 0 ? 'ok' : 'warn', git.status === 0 ? git.stdout.trim() : 'no git: needed once to fetch Construct']);
+    rows.push([status.installed ? 'ok' : 'info', status.installed ? `construct ${status.override ? 'override' : CONSTRUCT.tag}: ${status.skillDir}` : `construct ${CONSTRUCT.tag}: fetched on first use (forge construct --where)`]);
+  }
   rows.push(['info', 'WebGPU in headless Chromium needs --enable-unsafe-webgpu and a GPU; without it the WebGL2 fallback runs. The fallback never certifies WebGPU.']);
 
   for (const [status, message] of rows) console.log(`${status.padEnd(4)} ${message}`);
@@ -519,7 +528,7 @@ async function main() {
 
       return;
     case 'doctor':
-      doctor();
+      doctor({ construct: flags.construct === true });
 
       return;
     case 'hook':

@@ -9,7 +9,7 @@ Works in Claude Code, Codex and any agent that reads skills (opencode, Cursor, G
 - **Decisions with evidence.** Renderer (WebGPU or WebGL2), how to draw thousands of objects (`InstancedMesh2`, `BatchedMesh`), culling, LOD, BVH queries or a physics engine: each choice comes with the rule behind it, recorded in `forge.json`.
 - **A lab that measures.** When a choice is close, a local page compares the alternatives live on your machine and writes your pick back.
 - **A project that is right from the start.** Strict TypeScript, Vite, `@three.ez/instanced-mesh`, `@three.ez/stats`, an app core with ordered systems, unit tests, a browser test with draw-call and triangle budgets, and one ADR per decision.
-- **Real models, not boxes.** Models come from free libraries (Poly Haven, Smithsonian 3D, Sketchfab, Poly Pizza) or are made with [Construct](https://github.com/rtmandreyev/construct), then baked once into compressed `.glb` files with LOD levels from `@three.ez/simplify-geometry`.
+- **Real models, not boxes.** Models come from free libraries (Poly Haven, Smithsonian 3D, Sketchfab, Poly Pizza), shown to you with a preview before you pick, or from your own glTF files, then baked once into compressed `.glb` files with LOD levels from `@three.ez/simplify-geometry`. Only Node is needed.
 - **It checks its own work.** A detector after every edit, a review against your decisions, test writing, a performance audit and a release judge.
 - **It explains as much as you want.** Guided, fluent or expert: the level changes how much it explains, not how much it does.
 
@@ -23,7 +23,7 @@ Needs Node.js >= 22. Pick your agent:
 | **Codex** | `codex plugin marketplace add luigidenora/threeforge`<br>`codex plugin add forge@three-ez` | skill, models MCP |
 | **Any other agent** | `npx skills add luigidenora/threeforge` | the skill, with its own CLI |
 
-Making models with Construct also needs Python 3.10+ and git. Update later with `claude plugin marketplace update three.ez` or `codex plugin marketplace upgrade three-ez`.
+Update later with `claude plugin marketplace update three.ez` or `codex plugin marketplace upgrade three-ez`.
 
 ## Try it in 20 minutes
 
@@ -53,7 +53,7 @@ You get the full project; `npm install` and `npm run check` pass. Run `npm run d
 
 > Replace the placeholder trees with real ones.
 
-It searches Poly Haven (no key needed), downloads, bakes into `public/models/` and loads the files in the scene. It should use `.glb` files, never trees built from cubes and cylinders in code. Or try *"add a street lamp made to measure"* to see Construct.
+It searches Poly Haven (no key needed) and shows you a few candidates, each with a preview image and a link. Pick one: it downloads, bakes into `public/models/` and loads the file in the scene. It should use `.glb` files, never trees built from cubes and cylinders in code. Asking it to *create* a model from scratch is a separate, opt-in path (it uses [Construct](https://github.com/rtmandreyev/construct) and needs Python 3.10+, and asks before anything is installed).
 
 **6. Review and test.**
 

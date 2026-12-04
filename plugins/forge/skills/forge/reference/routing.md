@@ -18,4 +18,4 @@ At guided level, add one sentence on what the lab is and why it helps. At expert
 
 ## Workflow questions
 
-"How does forge work?", "what is the order?": explain the loop in five lines: profile → decisions (catalog rules, lab evidence) → scaffold → models (Construct sources baked to glb, only what changed) → review/test/audit/judge, with `forge.json`, `docs/decisions/` and the baked files as the contract. Execute nothing unless asked.
+"How does forge work?", "what is the order?": explain the loop in five lines: profile → decisions (catalog rules, lab evidence) → scaffold → models (from a library, baked to glb, only what changed) → review/test/audit/judge, with `forge.json`, `docs/decisions/` and the baked files as the contract. Execute nothing unless asked.

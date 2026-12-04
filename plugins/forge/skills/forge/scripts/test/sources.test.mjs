@@ -313,6 +313,7 @@ test('search reads the catalogue, hides sources too heavy for the cap, and names
   assert.doesNotMatch(r.out, /rock_heavy/, '9M triangles is over 60× the cap');
   assert.match(r.out, /heavier match\(es\) hidden/);
   assert.match(r.out, /Rock scan: https:\/\/polyhaven.com\/a\/rock_scan/, 'each result names its source and links its page');
+  assert.match(r.out, /preview: https:\/\/cdn\.polyhaven\.com\/asset_img\/thumbs\/rock_scan\.png/, 'and shows a preview image');
 });
 
 test('fetch downloads, checks and records a model; the bake keeps a textured scan off the sloppy path', async () => {

@@ -61,7 +61,9 @@ export default {
       size: null,
       categories: (m.categories ?? []).map((c) => c.name ?? c.slug).filter(Boolean),
       authors: [m.user?.displayName ?? m.user?.username].filter(Boolean),
-      url: m.viewerUrl ?? `https://sketchfab.com/3d-models/${m.uid}`
+      url: m.viewerUrl ?? `https://sketchfab.com/3d-models/${m.uid}`,
+      // The smallest thumbnail at least 256 px wide (or the largest there is).
+      preview: [...(m.thumbnails?.images ?? [])].sort((a, b) => a.width - b.width).find((t) => t.width >= 256)?.url ?? m.thumbnails?.images?.at(-1)?.url ?? null
     }));
   },
 

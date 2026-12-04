@@ -178,7 +178,7 @@ function onStopBake(root, evaluation) {
   if (mode === 'block') {
     emit({
       decision: 'block',
-      reason: `forge: ${stale.length} model(s) changed since their last bake or were never baked (${list}). If you are done editing them, run "forge bake" now: it checks each scene with Construct and rebakes only these into public/models/. If a check fails, fix the scene or tell the user what is open. If you are still in the middle of authoring, say so and stop.`
+      reason: `forge: ${stale.length} model(s) changed since their last bake or were never baked (${list}). If you are done editing them, run "forge bake" now: it rebakes only these into public/models/. If a model fails, fix its source or tell the user what is open. If you are still in the middle of authoring, say so and stop.`
     });
 
     return true;

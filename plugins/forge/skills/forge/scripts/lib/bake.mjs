@@ -442,7 +442,7 @@ export function modelSize(r) {
 }
 
 export function formatBake(results, root) {
-  if (results.length === 0) return `No models in ${MODELS_DIR}/: a model is a folder models/<id>/ with a Construct scene.json (or a source.glb).`;
+  if (results.length === 0) return `No models in ${MODELS_DIR}/: a model is a folder models/<id>/ with a source: a library model (forge model fetch) or a source.glb.`;
 
   const lines = [];
 

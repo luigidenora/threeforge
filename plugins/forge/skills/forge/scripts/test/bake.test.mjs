@@ -125,7 +125,10 @@ test('each input invalidates only its own model', () => {
   for (const [what, change] of changes) {
     change();
     assert.deepEqual(stale(), ['crate'], `${what} makes only crate stale`);
-    assert.equal(forge(['bake'], dir).code, 0);
+
+    const rebake = forge(['bake'], dir);
+
+    assert.equal(rebake.code, 0, `${what}: ${rebake.out}${rebake.err}`);
     assert.deepEqual(stale(), [], `${what}: rebaked`);
   }
 
@@ -336,7 +339,7 @@ test('the starter models shipped in the templates are fresh for their variant', 
   }
 });
 
-test('a scaffolded project starts with every model fresh', () => {
+test('a scaffolded project starts with every model fresh and no Construct source', () => {
   const dir = join(sandbox, 'scaffolded');
 
   mkdirSync(dir, { recursive: true });
@@ -346,7 +349,7 @@ test('a scaffolded project starts with every model fresh', () => {
   const scaffold = forge(['scaffold', '--dir', dir], dir);
 
   assert.equal(scaffold.code, 0, scaffold.err);
-  assert.ok(existsSync(join(dir, 'models/starter-tree/scene.json')));
+  assert.ok(!existsSync(join(dir, 'models')), 'only the baked starter files: nothing in a new project needs Construct or Python');
   assert.equal(readBakedInfo(join(dir, 'public/models/starter-tree.glb')).levels.length > 1, true, 'instanced LOD ships baked levels');
 
   const check = spawnSync(process.execPath, [CLI, 'bake', '--check'], { cwd: dir, env: { ...env, THREE_EZ_FORGE_CONSTRUCT: '' }, encoding: 'utf8' });

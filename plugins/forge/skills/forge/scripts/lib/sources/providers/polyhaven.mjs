@@ -42,7 +42,8 @@ export default {
         size: size(asset),
         categories: (asset.categories ?? []).filter((c) => !c.startsWith('collection:')),
         authors: Object.keys(asset.authors ?? {}),
-        url: `https://polyhaven.com/a/${hit.slug}`
+        url: `https://polyhaven.com/a/${hit.slug}`,
+        preview: asset.thumbnail_url ?? `https://cdn.polyhaven.com/asset_img/thumbs/${hit.slug}.png?width=256&height=256`
       });
       if (rows.length >= limit * 4) break;
     }

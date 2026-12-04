@@ -43,7 +43,7 @@ When signals contradict the stored level, adapt in the moment and offer once to 
 | `decide <decision> [option]` | Record or change a decision with its reason | [reference/decide.md](reference/decide.md) |
 | `scaffold` | Generate the project from the blueprint (`--only-new` on existing code) | [reference/scaffold.md](reference/scaffold.md) |
 | `add <capability>` | Add physics, BVH, LOD, assets, post... | [reference/scaffold.md](reference/scaffold.md#add) |
-| `model <description>` | A library model (`models_search` → `models_fetch`, which bakes it) or a Construct model, in `models/<id>/` | [reference/models.md](reference/models.md) |
+| `model <description>` | A library model shown with previews (`models_search` → `models_fetch`, which bakes it), in `models/<id>/` | [reference/models.md](reference/models.md) |
 | `bake [ids]` | Bake `models/` into `public/models/<id>.glb`, only what changed | [reference/models.md](reference/models.md#the-bake) |
 | `review [paths]` | Against the decisions; sub-agent only for larger changes | [reference/review.md](reference/review.md) |
 | `test [target]` | `forge-test-writer`: behavior with independent references | [reference/test.md](reference/test.md) |
@@ -59,7 +59,7 @@ Routing:
 - **Explicit or clearly implied command:** load its reference and follow it.
 - **A trade-off question** ("BVH or Rapier?"): answer at the user's level from the catalog and the topic ([renderer](reference/topics/renderer.md) · [repeated objects](reference/topics/instancing.md) · [culling](reference/topics/culling.md) · [LOD](reference/topics/lod.md) · [BVH vs physics](reference/topics/spatial-physics.md) · [assets](reference/topics/assets.md) · [post](reference/topics/post.md) · [architecture](reference/topics/architecture.md) · [models](reference/models.md)), cite the deciding facts, offer the lab scene in one line; never start it unasked.
 - **Other three.js work in a forge project:** follow floor.md, AGENTS.md and the decisions; work that contradicts a decision goes through `decide`.
-- **The app needs an object** (prop, vehicle, building, creature): it is a model loaded from its baked file, never primitives in code. To look good, a library first (`models_search`); Construct for prototypes, made-to-measure things and what no library has. One look per project.
+- **The app needs an object** (prop, vehicle, building, creature): it is a model loaded from its baked file, never primitives in code, and it comes from a model library: show the candidates with their preview image and page link, never names alone. Only when the user explicitly asks to create a model from scratch, read [reference/construct.md](reference/construct.md); otherwise never mention it.
 
 ## Hooks
 
@@ -74,3 +74,4 @@ No hooks in this harness (no forge context at session start): run `forge context
 - Never certify WebGPU from a WebGL2 fallback run, or the reverse: name the backend of every measurement.
 - Never overwrite user code to apply a template: use `scaffold --only-new` and merge the proposed files.
 - Never build a model from primitives, compile a model source at runtime, or simplify or merge geometry at load: models are files, baked once.
+- Never install Python or other system software: forge needs only Node. The one exception, model creation, says what it needs and asks first.

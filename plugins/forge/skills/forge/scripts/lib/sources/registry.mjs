@@ -369,13 +369,14 @@ export function formatSearch(result) {
 
       lines.push(`${r.ref.padEnd(36)} ${String(r.polycount?.toLocaleString('en') ?? '?').padStart(10)} tris${reduce}${size}  ${r.license}  [${(r.categories ?? []).join(', ')}]`);
       lines.push(`${''.padEnd(36)} ${r.name}: ${r.url}`);
+      if (r.preview) lines.push(`${''.padEnd(36)} preview: ${r.preview}`);
     }
   }
 
   if (result.tooHeavy > 0) lines.push('', `${result.tooHeavy} heavier match(es) hidden (over ${result.maxSource.toLocaleString('en')} source triangles: raise --max-triangles).`);
   if (result.wrongLicense > 0) lines.push(`${result.wrongLicense} match(es) hidden for their license.`);
   for (const note of result.notes) lines.push(`note: ${note}`);
-  if (result.rows.length > 0) lines.push('', 'Fetch one: forge model fetch <provider:id> [--as <id>] [--use instanced|static] [--max-triangles n], then forge bake');
+  if (result.rows.length > 0) lines.push('', 'Show the user each candidate you propose with its preview image and page link, never the names alone.', 'Fetch one: forge model fetch <provider:id> [--as <id>] [--use instanced|static] [--max-triangles n], then forge bake');
 
   return lines.join('\n');
 }

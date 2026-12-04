@@ -60,7 +60,7 @@ AskUserQuestion takes at most 4 questions with 4 options each; "Other" is always
 
 **Round 3: interaction and look** (multiSelect for question 1)
 1. Interaction (multiSelect): select with the pointer / snap or walk on terrain / bodies that collide and bounce / stacking, joints or vehicles. Expand the last into the specific needs with a follow-up only if selected.
-2. Models: made with Construct by the agent or brought as glTF files (the default), or none at all (a code-only scene of ground and debug shapes).
+2. Models: from a model library or brought as glTF files (the default), or none at all (a code-only scene of ground and debug shapes).
 3. Constraints (multiSelect): existing GLSL or EffectComposer code to keep / WebXR required / none.
 4. Look: clean / glow (bloom).
 

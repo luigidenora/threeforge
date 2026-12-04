@@ -3,8 +3,10 @@ import { TEMPLATES_DIR } from './paths.mjs';
 
 const INSTANCED = join(TEMPLATES_DIR, 'modules', 'instanced');
 const LOD = join(TEMPLATES_DIR, 'modules', 'lod');
-const TREE = join(INSTANCED, 'files@assets=gltf', 'models', 'starter-tree');
-const HERO = join(LOD, 'files@lod=object-lod', 'models', 'starter-hero');
+// The starter models' sources stay in the forge repo (templates/starter-models/), never in a generated project:
+// a new project carries only the baked files, so nothing in it needs Construct or Python.
+const TREE = join(TEMPLATES_DIR, 'starter-models', 'starter-tree');
+const HERO = join(TEMPLATES_DIR, 'starter-models', 'starter-hero');
 
 /**
  * The starter models the templates ship baked, one entry per decision variant whose bake differs. The scaffold
