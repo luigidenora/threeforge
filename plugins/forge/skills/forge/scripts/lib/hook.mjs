@@ -45,21 +45,35 @@ function onSessionStart(input) {
   process.stdout.write(`${contextText(root, { compact: true })}\n`);
 }
 
+/**
+ * Records an edited source file as waiting for review; returns { root, rel }, or null when it is not a project source.
+ * The PostToolUse hook calls it, and so does `forge check <file>` on harnesses without hooks.
+ */
+export function trackEdit(file) {
+  const root = findProjectRoot(dirname(file));
+
+  if (root === null || !SOURCE_EXTENSIONS.includes(extname(file))) return null;
+
+  const rel = relative(root, file);
+  const segments = rel.split(sep);
+
+  if (segments[0] === '..' || isAbsolute(rel) || segments.some((s) => SKIPPED_DIRS.has(s))) return null;
+  markDirty(root, rel);
+
+  return { root, rel };
+}
+
 function onPostToolUse(input) {
   const raw = input.tool_input?.file_path;
 
   if (typeof raw !== 'string') return;
 
   const file = isAbsolute(raw) ? raw : join(input.cwd ?? process.cwd(), raw);
-  const root = findProjectRoot(dirname(file));
+  const tracked = trackEdit(file);
 
-  if (root === null || !SOURCE_EXTENSIONS.includes(extname(file))) return;
+  if (tracked === null) return;
 
-  const rel = relative(root, file);
-  const segments = rel.split(sep);
-
-  if (segments[0] === '..' || isAbsolute(rel) || segments.some((s) => SKIPPED_DIRS.has(s))) return;
-  markDirty(root, rel);
+  const { root, rel } = tracked;
 
   const evaluation = evaluate(root);
 

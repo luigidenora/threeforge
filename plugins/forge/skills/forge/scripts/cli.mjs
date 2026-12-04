@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { decisionById, optionById, text } from '../catalog/engine.mjs';
 import { acceptRecommendations, evaluate, initBlueprint, readBlueprint, recordDecision } from './lib/blueprint.mjs';
 import { contextText, signals } from './lib/context.mjs';
 import { detectPaths, formatFindings } from './lib/detect.mjs';
-import { runHook } from './lib/hook.mjs';
+import { runHook, trackEdit } from './lib/hook.mjs';
 import { bake, formatBake } from './lib/bake.mjs';
 import { CONSTRUCT, constructStatus, ensureConstruct, findPython, runConstruct } from './lib/construct.mjs';
 import { connectMcp } from './lib/sources/mcp-client.mjs';
@@ -483,6 +483,9 @@ async function main() {
       const evaluation = evaluate(root);
       const paths = positional.length > 0 ? positional.map((p) => resolve(p)) : [resolve(root, existsSync(resolve(root, 'src')) ? 'src' : '.')];
       const result = detectPaths(paths, { root, renderer: evaluation?.picks.renderer ?? null });
+
+      // Named files count as edited: without hooks, this is what marks them for review (REVIEW_PENDING).
+      for (const path of paths) if (existsSync(path) && statSync(path).isFile()) trackEdit(path);
 
       if (flags.json === true) {
         console.log(JSON.stringify(result, null, 2));

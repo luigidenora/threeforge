@@ -207,3 +207,17 @@ test('the Claude Code agents are copies of the roles in the skill', () => {
 
   assert.equal(sync.status, 0, `${sync.stderr}run scripts/dev/sync-agents.mjs after editing reference/roles/`);
 });
+
+test('without hooks, forge check on a file marks it for review', () => {
+  const dir = project('nohooks');
+
+  run(['init', '--dir', dir]);
+  mkdirSync(join(dir, 'src'), { recursive: true });
+  writeFileSync(join(dir, 'src/a.ts'), 'export const a = 1;\n');
+  assert.doesNotMatch(run(['context'], { cwd: dir }).out, /REVIEW_PENDING/);
+  run(['check', 'src/a.ts'], { cwd: dir });
+  assert.match(run(['context'], { cwd: dir }).out, /REVIEW_PENDING/);
+  run(['check'], { cwd: dir });
+  run(['mark-reviewed'], { cwd: dir });
+  assert.doesNotMatch(run(['context'], { cwd: dir }).out, /REVIEW_PENDING/, 'a directory check marks nothing new');
+});
