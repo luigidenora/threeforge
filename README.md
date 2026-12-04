@@ -9,7 +9,7 @@ Skills, agents and tools that help AI coding agents build three.js / WebGPU apps
 ## Install
 
 ```sh
-claude plugin marketplace add luigidenora/ai-plugins     # or a local path to this repository
+claude plugin marketplace add luigidenora/threeforge     # or a local path to this repository
 claude plugin install forge@three.ez
 ```
 
@@ -21,9 +21,9 @@ One repository and one npm package hold every plugin, so the whole `@three.ez/*`
 
 | Level | Rule | Example |
 | --- | --- | --- |
-| Repository | `ai-plugins`, one plugin per folder | `plugins/forge/`, later `plugins/instanced-mesh/` |
+| Repository | `threeforge`, one plugin per folder | `plugins/forge/`, later `plugins/instanced-mesh/` |
 | npm | one package for everything: `@three.ez/ai-plugins` | never `@three.ez/forge` or `@three.ez/plugin` |
-| Marketplace | `three.ez` | `claude plugin marketplace add luigidenora/ai-plugins` |
+| Marketplace | `three.ez` | `claude plugin marketplace add luigidenora/threeforge` |
 | Library plugin | the library's npm name without the scope | `instanced-mesh@three.ez` is the AI companion of `@three.ez/instanced-mesh` |
 | Cross-library plugin | a name no three.ez library uses or will use | `forge@three.ez` |
 | Plugin version | library plugins follow the library version they describe; cross-library plugins have their own semver | `instanced-mesh` 1.0.0-beta.1, `forge` 0.1.0 |

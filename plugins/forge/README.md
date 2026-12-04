@@ -26,20 +26,20 @@
 Try it for one session:
 
 ```sh
-claude --plugin-dir /path/to/ai-plugins/plugins/forge
+claude --plugin-dir /path/to/threeforge/plugins/forge
 ```
 
 Or install it through its marketplace (a local path, or the GitHub repo); in Claude Code you get the skill plus hooks, agents and the models MCP server:
 
 ```sh
-claude plugin marketplace add /path/to/ai-plugins     # or: luigidenora/ai-plugins
+claude plugin marketplace add /path/to/threeforge     # or: luigidenora/threeforge
 claude plugin install forge@three.ez
 ```
 
 **Any other harness** (opencode, Codex, Cursor, Gemini CLI, Amp, Copilot CLI...): the skill folder alone is a complete install: CLI, agent roles, lab, bake. Install it with the [skills](https://github.com/vercel-labs/skills) CLI, or copy `plugins/forge/skills/forge/` into the harness's skills folder:
 
 ```sh
-npx skills add luigidenora/ai-plugins
+npx skills add luigidenora/threeforge
 ```
 
 Without hooks or sub-agents the skill tells the agent what to run instead (`forge context`, `forge check`, the role files in `reference/roles/`). The model-library dialogs are an optional MCP server, for any MCP client: `{ "command": "node", "args": ["<skill folder>/scripts/mcp/models-server.mjs"] }`; without it the `forge model` commands do the same.

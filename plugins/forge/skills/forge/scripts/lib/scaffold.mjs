@@ -375,7 +375,7 @@ function readmeSource(name, catalog, evaluation) {
 
   return `# ${name}
 
-A three.js app scaffolded by [forge](https://github.com/luigidenora/ai-plugins/tree/main/plugins/forge), from the three.ez AI plugins.
+A three.js app scaffolded by [forge](https://github.com/luigidenora/threeforge/tree/main/plugins/forge), from the three.ez AI plugins.
 
 \`\`\`sh
 npm install
