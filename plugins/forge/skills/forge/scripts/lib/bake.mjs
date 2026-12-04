@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createHash, randomBytes } from 'node:crypto';
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { ensureStateDir } from './blueprint.mjs';
 import { constructIdentity, runConstruct } from './construct.mjs';
@@ -287,7 +287,19 @@ function ensureBakeToolchain({ log }) {
   const marker = join(target, 'node_modules', '.forge-lock');
 
   mkdirSync(target, { recursive: true });
-  for (const file of ['package.json', 'package-lock.json', 'bake.mjs', 'cards.mjs']) copyFileSync(join(BAKE_DIR, file), join(target, file));
+  // The cache is shared by every bake on this machine (two projects, the MCP fetch and a hook): a file is replaced only
+  // when it changed, and atomically, so a bake running at that moment never reads a half-written bake.mjs.
+  for (const file of ['package.json', 'package-lock.json', 'bake.mjs', 'cards.mjs']) {
+    const content = readFileSync(join(BAKE_DIR, file));
+    const destination = join(target, file);
+
+    if (existsSync(destination) && readFileSync(destination).equals(content)) continue;
+
+    const temporary = `${destination}.${process.pid}-${randomBytes(4).toString('hex')}.tmp`;
+
+    writeFileSync(temporary, content);
+    renameSync(temporary, destination);
+  }
 
   if (!existsSync(marker) || readFileSync(marker, 'utf8').trim() !== lockHash) {
     log('Installing the bake toolchain (first run only)...');

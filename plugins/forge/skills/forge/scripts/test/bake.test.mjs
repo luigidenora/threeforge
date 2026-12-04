@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +9,7 @@ import { test } from 'node:test';
 import { crc32, deflateSync } from 'node:zlib';
 import { bakedTextures, inputHash, modelAt, readBakedInfo } from '../lib/bake.mjs';
 import { TEMPLATE_BAKES } from '../lib/template-bakes.mjs';
+import { cacheDir, SKILL_DIR } from '../lib/paths.mjs';
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), '..', 'cli.mjs');
 const sandbox = mkdtempSync(join(process.env.THREE_EZ_FORGE_TEST_TMP ?? tmpdir(), 'forge-bake-test-'));
@@ -102,6 +104,23 @@ test('bake writes each model once, then skips what did not change', () => {
   assert.match(second.out, /up to date\s+lamp/);
   assert.equal(calls().length, before, 'an up-to-date model never reaches Construct');
   assert.equal(forge(['bake', '--check'], dir).code, 0);
+});
+
+// The toolchain cache is shared by every bake on the machine; rewriting bake.mjs on each run let a concurrent bake
+// read it half-written (an empty script exits 0 with no report).
+test('a bake leaves the shared toolchain alone when it has not changed', () => {
+  const dir = project('toolchain', { box: { 'scene.json': { tone: 'oak' } } });
+
+  assert.equal(forge(['bake'], dir).code, 0);
+
+  const lockHash = createHash('sha256').update(readFileSync(join(SKILL_DIR, 'bake', 'package-lock.json'))).digest('hex').slice(0, 12);
+  const file = join(cacheDir(), `bake-${lockHash}`, 'bake.mjs');
+  const before = statSync(file).mtimeMs;
+
+  writeFileSync(join(dir, 'models/box/scene.json'), JSON.stringify({ tone: 'pine' }));
+  assert.equal(forge(['bake'], dir).code, 0);
+  assert.equal(statSync(file).mtimeMs, before, 'bake.mjs is not rewritten');
+  assert.ok(!readdirSync(dirname(file)).some((name) => name.endsWith('.tmp')), 'no temporary file is left behind');
 });
 
 test('each input invalidates only its own model', () => {
