@@ -52,7 +52,20 @@ History, raw results and reports live in `~/.local/share/three.ez/evals/` (never
 
 ## Writing cases
 
-- Prefer deterministic graders (`regex` on the answer or the `trace`, `file_exists`, `tool_used`): free, exact, and the same under both runners. Add an `llm` grader only for what a pattern cannot check.
-- State the user's level in the prompt ("I'm fluent with three.js"): the sandbox has no forge profile, and an unanswered level question would fail the run.
-- A case that needs the network (fetching Construct, the bake toolchain) says so; it fails in a sandbox without network.
-- Changing a case's prompt or graders starts its comparison over (its hash changes): improve cases deliberately, in their own commit.
+The rules are in [AGENTS.md](../../AGENTS.md#testing-never-judge-from-one-sampled-answer). In short:
+
+- **Three suites** per plugin. `evals/`: cases both runners run (`claude plugin eval` reads only this folder and only `graders/`). `evals-decisions/`: decision cases, this runner only. `evals-release/`: long end-to-end demos for the release gate (`--release`, or `--case <name>`).
+- **Decision cases** (`kind: decision`): `fixture/work/` is the frozen project the run starts in, `fixture/home/` the user's config (a stored level, say). The prompt asks for one move; the graders read that move (`target: first_action` or `target: tools`). They are short, so they run many times (`runs: 8`) and their score reads as a probability. Prefer many small decision cases to a few long tasks: the variance between cases dominates.
+- **Oracles over transcript regexes.** `checks/*.md` with `type: command` runs a shell script in the run's work directory after the session, in the same sandbox; `$FORGE` is the CLI of the skill under test; exit 0 passes. Check the outcome (`forge bake --check`, `npm run check`, a file with the right content), not that a word appeared.
+- **Partial credit.** `type: milestones` lists one regex per line, expected in order; the score is the share of the longest in-order prefix found.
+- **Test the graders.** `examples/good.json` and `examples/bad.json` (`commands`, `tools`, `files`, `message`) are synthetic runs: `npm run test:evals` requires the counted graders to pass the good one and score the bad one under 0.5. Required for decision cases; add them to any case you touch. `examples/` is not part of the case hash.
+- Prefer deterministic graders; add an `llm` grader only for what a pattern or an oracle cannot check.
+- State the user's level in the prompt ("I'm fluent with three.js") or freeze it in `fixture/home/`: an unanswered level question fails the run.
+- A case that needs the network (fetching Construct, the bake toolchain, a model library) says so; it fails in a sandbox without network.
+- Changing a case's prompt, graders, checks or fixture starts its comparison over (its hash changes): improve cases deliberately, in their own commit.
+
+## Validity and efficiency
+
+- **Validity gate.** A session where more than `maxInvalidShare` (config, 0.2) of the runs errored is rejected: not saved to the series, kept under `<series>/rejected/` with the reasons, exit code 2. A quota error stops the session at once (it is read from stdout too). Reports open with "Not valid evidence" when a record has too many errored runs.
+- **Efficiency track.** Each opencode run records its tokens (input + output + reasoning), cache reads, steps and tool calls. Reports compare tokens and steps per run with the reference, per shared case (geometric mean). Read it with the score: cheaper and worse is no win.
+- **Temperature.** `opencode.temperature` in the config writes `agent.build.temperature` into the sandbox's opencode config. Off (`null`) by default and not verified on opencode 2.x: enable it for one session and check that session is valid before relying on it.
