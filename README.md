@@ -67,7 +67,6 @@ You get the fixes it applied, then `npm test` and `npm run test:browser` with dr
 
 - Trees from model libraries can bake badly (one reduction ratio for every part; needles mistaken for leaf cards).
 - The lab needs a browser; it has no headless mode.
-- On machines without a real GPU, the generated browser test can fail with "Error resolving queries" (being fixed).
 - `needs: ground` is not used by the generator yet; `forge init` replaces invalid answers without a warning.
 
 The full command list, the models pipeline and the layout are in [plugins/forge](plugins/forge).
