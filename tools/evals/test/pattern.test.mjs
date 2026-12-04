@@ -7,8 +7,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { readCase } from '../lib/cases.mjs';
 import { grade, scoreOf } from '../lib/graders.mjs';
-import { comparisonMarkdown } from '../lib/report.mjs';
-import { efficiency, validity } from '../lib/stats.mjs';
+import { comparisonMarkdown, trendMarkdown } from '../lib/report.mjs';
+import { efficiency, hasUsableBaseline, usable, validity } from '../lib/stats.mjs';
 
 const run = {
   lastMessage: 'Done.',
@@ -89,4 +89,15 @@ test('the efficiency track compares tokens and steps per case, paired', () => {
   assert.equal(e.tokens, 0.5);
   assert.equal(e.steps, 0.5);
   assert.match(comparisonMarkdown(a, b), /Tokens per run -50%/);
+});
+
+test('the gate applies on read: a mostly-errored record is neither a reference, a baseline, nor a trend point', () => {
+  const good = record([ok(1), ok(1)], { commit: 'aaa1234567' });
+  const bad = record([ok(1), broken, broken], { commit: 'bbb1234567', baseline: { x: { hash: 'h', runs: [broken, broken, ok(1)] } } });
+
+  assert.deepEqual(usable([good, bad]).map((r) => r.commit), ['aaa1234567']);
+  assert.equal(hasUsableBaseline([good, bad]), false, 'a near-empty baseline must not switch the ablation off');
+  assert.equal(hasUsableBaseline([{ ...good, baseline: { x: { hash: 'h', runs: [ok(0.5), ok(0.5)] } } }]), true);
+  assert.doesNotMatch(trendMarkdown([good, bad]), /bbb1234567/);
+  assert.match(trendMarkdown([good, bad]), /1 record\(s\) left out by the validity gate/);
 });

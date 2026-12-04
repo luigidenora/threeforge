@@ -18,7 +18,9 @@ cheapest first. A layer you skip is written down in the commit or the QA report,
    or raise the budget on purpose and say why in the commit.
 3. **The graders are tested before any model time is spent.** Every eval case can carry `examples/good.json` and
    `examples/bad.json`; `npm run test:evals` requires its graders to pass the good run and fail the bad one.
-   Required for decision cases; add them to any case you touch.
+   Required for decision cases; add them to any case you touch. Every `command` check must fail on the state a
+   run starts from (the fixture, or an empty folder), and pass on a solved state where one is cheap to build
+   (`tools/evals/test/oracles.test.mjs`): an oracle that passes before the agent acts measures nothing.
 4. **Decision points, not whole sessions.** The workhorse is the decision case (`plugins/*/evals-decisions/`): a
    frozen project state in `fixture/`, one user message, one expected move, sampled many times so its score reads
    as a probability. It is the agent equivalent of scoring a fixed continuation instead of one sampled answer.

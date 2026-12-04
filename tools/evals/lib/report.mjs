@@ -1,4 +1,4 @@
-import { compare, efficiency, lift, summarize, validity } from './stats.mjs';
+import { compare, efficiency, lift, summarize, usable, validity } from './stats.mjs';
 
 const short = (sha) => (sha.endsWith('-dirty') ? `${sha.slice(0, 10)} (uncommitted)` : sha.slice(0, 10));
 const pct = (v) => (v === null || v === undefined ? '—' : `${(v * 100).toFixed(1)}%`);
@@ -67,8 +67,12 @@ export function comparisonMarkdown(reference, candidate, { title = 'Eval compari
 }
 
 /** Markdown trend of a series: one row per evaluated commit, each compared with the one before. */
-export function trendMarkdown(series) {
-  if (series.length === 0) return 'No eval history for this series yet.\n';
+export function trendMarkdown(all) {
+  // Rejected or mostly-errored records are not points of the trend.
+  const series = usable(all);
+  const dropped = all.length - series.length;
+
+  if (series.length === 0) return `No valid eval history for this series yet${dropped > 0 ? ` (${dropped} record(s) left out by the validity gate)` : ''}.\n`;
 
   const head = series[series.length - 1];
   const lines = [`# Trend: ${head.runner} · ${head.model} · CLI ${head.cli}`, '', '| Commit | Date | Overall | Runs | vs previous | Verdict | Lift |', '| --- | --- | --- | --- | --- | --- | --- |'];
@@ -81,6 +85,8 @@ export function trendMarkdown(series) {
 
     lines.push(`| ${short(record.commit)} | ${String(record.commitDate ?? record.startedAt ?? '').slice(0, 10)} | ${pct(s.overall)} | ${runs(record).valid} | ${prev === null ? '—' : `${pp(prev.delta)} (±${pp(prev.mde).replace('+', '')})`} | ${prev === null ? '—' : VERDICT[prev.verdict]} | ${l === null ? '—' : pp(l.delta)} |`);
   }
+
+  if (dropped > 0) lines.push('', `${dropped} record(s) left out by the validity gate (too many errored runs).`);
 
   return `${lines.join('\n')}\n`;
 }

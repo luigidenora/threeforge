@@ -19,7 +19,7 @@ import { inWindow, isQuotaError } from './lib/guards.mjs';
 import { listSeries, readRecord, saveRecord, seriesDir } from './lib/history.mjs';
 import { caseHash, FORMAT, listCases } from './lib/normalize.mjs';
 import { comparisonMarkdown } from './lib/report.mjs';
-import { validity } from './lib/stats.mjs';
+import { hasUsableBaseline, usable, validity } from './lib/stats.mjs';
 import { pluginVersion, resolveArm } from './lib/worktree.mjs';
 
 function parseArgs(argv) {
@@ -226,10 +226,11 @@ async function runCase(theCase, skillDir, arm, index, sha) {
 const candidateArm = resolveArm(typeof args.candidate === 'string' ? args.candidate : 'HEAD');
 const candidate = candidateArm.sha;
 const series = listSeries(config.historyDir, key);
-const lastOther = [...series].reverse().find((r) => r.commit !== candidate && !r.commit.endsWith('-dirty'));
+const gate = { maxInvalidShare: config.maxInvalidShare ?? 0.2 };
+const lastOther = [...usable(series, gate)].reverse().find((r) => r.commit !== candidate && !r.commit.endsWith('-dirty'));
 const referenceArm = typeof args.reference === 'string' ? resolveArm(args.reference) : lastOther === undefined ? null : resolveArm(lastOther.commit);
 const reference = referenceArm?.sha ?? null;
-const ablation = args.ablation === 'none' || args.ablation === 'with-without' ? args.ablation : series.some((r) => r.baseline !== undefined) ? 'none' : 'with-without';
+const ablation = args.ablation === 'none' || args.ablation === 'with-without' ? args.ablation : hasUsableBaseline(series, gate) ? 'none' : 'with-without';
 const runs = typeof args.runs === 'string' ? Number(args.runs) : settings.runs;
 
 log(`${key.cli}, model ${settings.model}; candidate ${candidate.slice(0, 10)}${reference === null ? '' : `, reference ${reference.slice(0, 10)}`}; ${runs} run(s) per case; ablation ${ablation}`);
@@ -279,7 +280,7 @@ for (const { sha, dir, date } of [candidateArm, ...(referenceArm !== null && ref
   }
 
   // The validity gate: a session where too many runs errored measured the setup, not the harness.
-  const check = validity(record, { maxInvalidShare: config.maxInvalidShare ?? 0.2 });
+  const check = validity(record, gate);
 
   if (!check.ok) {
     const rejected = join(seriesDir(config.historyDir, key), 'rejected');

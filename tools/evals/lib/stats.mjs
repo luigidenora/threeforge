@@ -229,3 +229,13 @@ export function efficiency(a, b) {
 
   return { cases: Object.keys(perCase).length, tokens: geo(logs.tokens), steps: geo(logs.steps), perCase };
 }
+
+/** Records that are evidence: the validity gate applied on read too, so an old mostly-errored record steers nothing. */
+export function usable(series, options) {
+  return series.filter((r) => validity(r, options).ok);
+}
+
+/** Whether a usable record already holds a valid no-plugin arm (then the plugin lift needs no new baseline). */
+export function hasUsableBaseline(series, options) {
+  return series.some((r) => r.baseline !== undefined && validity(r, options).ok && validity({ cases: r.baseline }, options).ok);
+}

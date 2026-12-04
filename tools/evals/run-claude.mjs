@@ -15,7 +15,7 @@ import { inWindow, isQuotaError, runningSessions } from './lib/guards.mjs';
 import { listSeries, logSpend, readRecord, saveRecord, seriesDir, weeklySpend } from './lib/history.mjs';
 import { caseHash, fromClaudeEval, listCases } from './lib/normalize.mjs';
 import { comparisonMarkdown } from './lib/report.mjs';
-import { compare } from './lib/stats.mjs';
+import { compare, hasUsableBaseline, usable, validity } from './lib/stats.mjs';
 import { pluginVersion, resolveArm } from './lib/worktree.mjs';
 
 function parseArgs(argv) {
@@ -72,7 +72,8 @@ if (args.guarded === true) {
 const candidateArm = resolveArm(typeof args.candidate === 'string' ? args.candidate : 'HEAD');
 const candidate = candidateArm.sha;
 const series = listSeries(config.historyDir, key);
-const lastOther = [...series].reverse().find((r) => r.commit !== candidate);
+const gate = { maxInvalidShare: config.maxInvalidShare ?? 0.2 };
+const lastOther = [...usable(series, gate)].reverse().find((r) => r.commit !== candidate);
 const referenceArm = typeof args.reference === 'string' ? resolveArm(args.reference) : lastOther === undefined || lastOther.commit.endsWith('-dirty') ? null : resolveArm(lastOther.commit);
 const reference = referenceArm?.sha ?? null;
 const weeklyLeft = settings.weeklyMaxCostUsd - weeklySpend(config.historyDir, key.runner);
@@ -94,7 +95,7 @@ if (budget <= 0.05) {
   process.exit(0);
 }
 
-const hasBaseline = series.some((r) => r.baseline !== undefined);
+const hasBaseline = hasUsableBaseline(series, gate);
 const ablation = args.ablation === 'none' || args.ablation === 'with-without' ? args.ablation : hasBaseline ? 'none' : 'with-without';
 const arms = [candidateArm, ...(referenceArm !== null && reference !== candidate ? [referenceArm] : [])];
 
@@ -143,7 +144,19 @@ for (const { sha, dir, date } of arms) {
   const hashes = Object.fromEntries(Object.entries(cases).map(([name, caseDir]) => [name, caseHash(caseDir)]));
   const record = fromClaudeEval(aggregate, { hashes, meta: { ...key, commit: sha, commitDate: date, pluginVersion: pluginVersion(pluginDir), judgeModel: settings.judgeModel } });
 
-  saveRecord(config.historyDir, record);
+  const check = validity(record, gate);
+
+  // The validity gate (AGENTS.md): a mostly-errored session is kept aside, never saved as a point of the series.
+  if (check.ok) saveRecord(config.historyDir, record);
+  else {
+    const rejected = join(seriesDir(config.historyDir, key), 'rejected');
+
+    mkdirSync(rejected, { recursive: true });
+    writeFileSync(join(rejected, `${sha.slice(0, 10)}-${Date.now()}.json`), `${JSON.stringify(record, null, 2)}\n`);
+    log(`REJECTED ${sha.slice(0, 10)}: ${check.invalid} of ${check.runs} runs errored. Not saved to the series; kept in ${rejected}.`);
+    process.exitCode = 2;
+  }
+
   logSpend(config.historyDir, { at: new Date().toISOString(), runner: key.runner, commit: sha, costUsd: record.costUsd });
   budget -= record.costUsd;
 
