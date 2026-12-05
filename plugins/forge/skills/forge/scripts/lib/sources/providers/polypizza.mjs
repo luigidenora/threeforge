@@ -42,6 +42,7 @@ export default {
   id: 'polypizza',
   name: 'Poly Pizza',
   homepage: 'https://poly.pizza',
+  styles: ['lowpoly', 'stylized'],
   requires: ['POLY_PIZZA_API_KEY'],
   keyName: 'POLY_PIZZA_API_KEY',
   keyUrl: 'https://poly.pizza/settings/api',

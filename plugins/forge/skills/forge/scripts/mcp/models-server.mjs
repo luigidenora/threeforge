@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { isRemoteSession, openBrowser, startKeyPage } from '../lib/sources/key-page.mjs';
 import { configDir, findProjectRoot, pluginVersion } from '../lib/paths.mjs';
-import { chooseSources, fetchModel, formatSearch, listSources, saveSettings, searchModels, waitingForKey, DEFAULT_CAP } from '../lib/sources/registry.mjs';
+import { chooseSources, fetchModel, formatSearch, listSources, saveSettings, searchModels, waitingForKey, DEFAULT_CAP, STYLES } from '../lib/sources/registry.mjs';
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), '..', 'cli.mjs');
 const sourcesChosen = () => existsSync(join(configDir(), 'sources.json'));
@@ -148,12 +148,13 @@ function bakeModel(root, id) {
 const TOOLS = [
   {
     name: 'models_search',
-    description: 'Search the model libraries (Poly Haven, Smithsonian 3D, Sketchfab, Poly Pizza, your own) for models light enough to bake to a triangle cap. The first time, it asks the user which libraries to use; a chosen library without a key asks to log in. Returns `provider:id` refs for models_fetch.',
+    description: 'Search every model library at once for models light enough to bake to a triangle cap: best matches first, each with its page and preview image. The first time, it asks the user which libraries to use; a chosen library without a key asks to log in. Returns `provider:id` refs for models_fetch.',
     inputSchema: {
       type: 'object',
       properties: {
         query: { type: 'string' },
         category: { type: 'string', description: 'e.g. trees, rocks, plants (Poly Haven categories).' },
+        style: { type: 'string', enum: STYLES, description: "The project's art style (default: forge.json art.style)." },
         use: { type: 'string', enum: ['instanced', 'static', 'animated'], description: 'Sets the default cap: 4,000 triangles instanced, 40,000 otherwise.' },
         max_triangles: { type: 'integer' },
         sources: { type: 'array', items: { type: 'string' } },
@@ -180,7 +181,7 @@ const TOOLS = [
       }
 
       const cap = Number.isInteger(args.max_triangles) ? args.max_triangles : DEFAULT_CAP[args.use ?? 'instanced'];
-      const result = await searchModels(args.query, { category: args.category ?? null, maxTriangles: cap, limit: args.limit ?? 8, only });
+      const result = await searchModels(args.query, { category: args.category ?? null, maxTriangles: cap, limit: args.limit ?? 12, only, style: args.style ?? null });
 
       return text([...notes, formatSearch(result)].join('\n'), { rows: result.rows, notes: result.notes, maxTriangles: cap });
     }

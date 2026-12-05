@@ -183,15 +183,50 @@ export function attributionRequired(license) {
  * Searches every enabled source at once. A source that fails or times out becomes a note; the others still answer.
  * Results keep their source's own order (scores are not comparable across sources) and carry a provider column.
  */
-export async function searchModels(query, { category = null, maxTriangles = DEFAULT_CAP.instanced, limit = 8, only = null } = {}) {
+/** The art styles forge knows: a project's `art.style`, a search filter, a ranking signal. */
+export const STYLES = ['lowpoly', 'stylized', 'realistic', 'voxel'];
+const STYLE_WORDS = { lowpoly: ['low-poly', 'lowpoly', 'low poly', 'flat'], stylized: ['stylized', 'stylised', 'toon', 'cartoon', 'hand-painted'], realistic: ['realistic', 'photoreal', 'scan', 'pbr'], voxel: ['voxel'] };
+
+/** Query words worth matching: lower case, three letters or more, plural s dropped. */
+const queryWords = (query) => String(query).toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3).map((w) => (w.length > 3 ? w.replace(/s$/, '') : w));
+
+/**
+ * How well a row fits: query words in the name (twice as much as in tags), a penalty for heavy reductions, and the
+ * project style (a row or source of that style gains, a known other style loses). Comparable across sources.
+ */
+function relevance(row, words, style, sourceStyles) {
+  const name = String(row.name ?? '').toLowerCase();
+  const tags = (row.categories ?? []).join(' ').toLowerCase();
+  let score = words.length === 0 ? 0 : words.reduce((sum, w) => sum + (name.includes(w) ? 2 : tags.includes(w) ? 1 : 0), 0) / words.length;
+
+  if (row.reduction > 1) score -= Math.min(1, Math.log10(row.reduction) / 2);
+  if (style !== null) {
+    const text = `${name} ${tags}`;
+
+    const other = STYLES.some((s) => s !== style && STYLE_WORDS[s].some((w) => text.includes(w)));
+
+    if (row.style === style || sourceStyles?.includes(style) || STYLE_WORDS[style].some((w) => text.includes(w))) score += other ? 0.5 : 1;
+    else if (other || row.style !== undefined || sourceStyles?.length > 0) score -= 0.5;
+  }
+
+  return score;
+}
+
+/**
+ * Searches every enabled source at once and returns the best `limit` rows across all of them, best first, with no
+ * source taking more than a third of the list while others have matches: few rows, so few tokens, and a varied pick.
+ */
+export async function searchModels(query, { category = null, maxTriangles = DEFAULT_CAP.instanced, limit = 12, only = null, style = null } = {}) {
   const { config, rows: sources } = await listSources();
   const enabled = sources.filter((s) => s.state === 'enabled' && (only === null || only.includes(s.id)));
   const maxSource = maxTriangles * SOURCE_FACTOR;
+  const wanted = STYLES.includes(style) ? style : null;
+  const words = queryWords(query);
   const notes = [];
   // Promise.resolve().then(): a source that throws synchronously is isolated like one that rejects.
-  const options = { category, limit, licenses: config.licenses, maxSourceTriangles: maxSource, http };
+  const options = { category, limit, licenses: config.licenses, maxSourceTriangles: maxSource, style: wanted, http };
   const results = await Promise.allSettled(enabled.map((s) => Promise.resolve().then(() => s.module.search(query, { ...options, signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS) }))));
-  const rows = [];
+  const found = [];
   let tooHeavy = 0;
   let wrongLicense = 0;
 
@@ -204,10 +239,7 @@ export async function searchModels(query, { category = null, maxTriangles = DEFA
       return;
     }
 
-    let kept = 0;
-
     for (const row of result.value) {
-      if (kept >= limit) break;
       if (!licenseAllowed(row.license, config.licenses)) {
         wrongLicense++;
         continue;
@@ -216,14 +248,33 @@ export async function searchModels(query, { category = null, maxTriangles = DEFA
         tooHeavy++;
         continue;
       }
-      rows.push({ ...row, provider: source.id, ref: `${source.id}:${row.id}`, reduction: typeof row.polycount === 'number' && row.polycount > maxTriangles ? Math.round((row.polycount / maxTriangles) * 10) / 10 : 1 });
-      kept++;
+
+      const ranked = { ...row, provider: source.id, ref: `${source.id}:${row.id}`, reduction: typeof row.polycount === 'number' && row.polycount > maxTriangles ? Math.round((row.polycount / maxTriangles) * 10) / 10 : 1 };
+
+      found.push({ ...ranked, score: relevance(ranked, words, wanted, source.module.styles), order: found.length });
     }
   });
 
+  found.sort((a, b) => b.score - a.score || a.order - b.order);
+
+  const perSource = Math.max(2, Math.ceil(limit / 3));
+  const taken = new Map();
+  const picked = new Set();
+
+  for (const pass of [true, false]) {
+    for (const row of found) {
+      if (picked.size >= limit) break;
+      if (picked.has(row) || (pass && (taken.get(row.provider) ?? 0) >= perSource)) continue;
+      picked.add(row);
+      taken.set(row.provider, (taken.get(row.provider) ?? 0) + 1);
+    }
+  }
+
+  const rows = found.filter((row) => picked.has(row)).map(({ score, order, ...row }) => row);
+
   for (const s of sources) if (s.state !== 'enabled' && s.state !== 'disabled' && (only === null || only.includes(s.id))) notes.push(`${s.name}: ${s.state}${s.note ? ` (${s.note})` : ''}`);
 
-  return { query, maxTriangles, maxSource, licenses: config.licenses, rows, tooHeavy, wrongLicense, notes, searched: enabled.map((s) => s.id) };
+  return { query, style: wanted, maxTriangles, maxSource, licenses: config.licenses, rows, more: found.length - rows.length, tooHeavy, wrongLicense, notes, searched: enabled.map((s) => s.id) };
 }
 
 function safeRelative(path) {
@@ -361,19 +412,19 @@ export function formatSearch(result) {
   if (result.rows.length === 0) {
     lines.push(`No model for "${result.query}" in ${result.searched.join(', ') || 'no enabled source'} under ${result.maxSource.toLocaleString('en')} source triangles with licenses ${result.licenses.join(', ')}.`);
   } else {
-    lines.push(`Models for "${result.query}" (licenses ${result.licenses.join(', ')}; cap ${result.maxTriangles.toLocaleString('en')} triangles per LOD0; source triangle counts are indicative):`, '');
+    lines.push(`Models for "${result.query}"${result.style ? ` in a ${result.style} style` : ''}, best first (licenses ${result.licenses.join(', ')}; cap ${result.maxTriangles.toLocaleString('en')} triangles per LOD0; source counts are indicative):`, '');
 
     for (const r of result.rows) {
       const size = r.size === null || r.size === undefined ? '' : `  ${r.size.join(' × ')} m`;
       const reduce = r.reduction > 1 ? `  bake reduces ×${r.reduction}` : '';
 
-      lines.push(`${r.ref.padEnd(36)} ${String(r.polycount?.toLocaleString('en') ?? '?').padStart(10)} tris${reduce}${size}  ${r.license}  [${(r.categories ?? []).join(', ')}]`);
-      lines.push(`${''.padEnd(36)} ${r.name}: ${r.url}`);
-      if (r.preview) lines.push(`${''.padEnd(36)} preview: ${r.preview}`);
+      lines.push(`${r.ref}  ${r.polycount?.toLocaleString('en') ?? '?'} tris${reduce}${size}  ${r.license}  ${r.name}`);
+      lines.push(`  ${r.url}${r.preview ? `  preview: ${r.preview}` : ''}`);
     }
   }
 
-  if (result.tooHeavy > 0) lines.push('', `${result.tooHeavy} heavier match(es) hidden (over ${result.maxSource.toLocaleString('en')} source triangles: raise --max-triangles).`);
+  if (result.more > 0) lines.push('', `${result.more} lower match(es) not shown: other words${result.style ? '' : ', a style (lowpoly, stylized, realistic, voxel)'} or --limit for more.`);
+  if (result.tooHeavy > 0) lines.push(`${result.tooHeavy} heavier match(es) hidden (over ${result.maxSource.toLocaleString('en')} source triangles: raise --max-triangles).`);
   if (result.wrongLicense > 0) lines.push(`${result.wrongLicense} match(es) hidden for their license.`);
   for (const note of result.notes) lines.push(`note: ${note}`);
   if (result.rows.length > 0) lines.push('', 'Show the user each candidate you propose with its preview image and page link, never the names alone.', 'Fetch one: forge model fetch <provider:id> [--as <id>] [--use instanced|static] [--max-triangles n], then forge bake');

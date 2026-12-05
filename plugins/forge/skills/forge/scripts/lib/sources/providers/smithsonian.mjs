@@ -58,6 +58,7 @@ export default {
   id: 'smithsonian',
   name: 'Smithsonian 3D',
   homepage: 'https://3d.si.edu',
+  styles: ['realistic'],
   requires: [],
   keyName: 'SMITHSONIAN_API_KEY',
   keyUrl: 'https://api.data.gov/signup/',

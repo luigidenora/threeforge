@@ -20,6 +20,7 @@ export default {
   id: 'polyhaven',
   name: 'Poly Haven',
   homepage: 'https://polyhaven.com',
+  styles: ['realistic'],
   requires: [],
 
   async search(query, { category = null, limit = 10, signal, http }) {

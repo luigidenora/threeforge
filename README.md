@@ -9,7 +9,7 @@ Works in Claude Code, Codex and any agent that reads skills (opencode, Cursor, G
 - **Decisions with evidence.** Renderer (WebGPU or WebGL2), how to draw thousands of objects (`InstancedMesh2`, `BatchedMesh`), culling, LOD, BVH queries or a physics engine: each choice comes with the rule behind it, recorded in `forge.json`.
 - **A lab that measures.** When a choice is close, a local page compares the alternatives live on your machine and writes your pick back.
 - **A project that is right from the start.** Strict TypeScript, Vite, `@three.ez/instanced-mesh`, `@three.ez/stats`, an app core with ordered systems, unit tests, a browser test with draw-call and triangle budgets, and one ADR per decision.
-- **Real models, not boxes.** Models come from free libraries (Poly Haven, Smithsonian 3D, Sketchfab, Poly Pizza), shown to you with a preview before you pick, or from your own glTF files, then baked once into compressed `.glb` files with LOD levels from `@three.ez/simplify-geometry`. Only Node is needed.
+- **Real models, not boxes.** Models come from free libraries (Poly Haven, 3dassets.dev, 3D Valley, Sketchfab, Poly Pizza, Polyfork, Smithsonian 3D) in the style of your project, shown to you with a preview before you pick, or from your own glTF files, then baked once into compressed `.glb` files with LOD levels from `@three.ez/simplify-geometry`. Only Node is needed.
 - **It checks its own work.** A detector after every edit, a review against your decisions, test writing, a performance audit and a release judge.
 - **It explains as much as you want.** Guided, fluent or expert: the level changes how much it explains, not how much it does.
 

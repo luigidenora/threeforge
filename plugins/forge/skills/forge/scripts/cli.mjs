@@ -40,9 +40,9 @@ Usage: forge <command> [options]
                                        Bake models/<id>/ (a library model or source.glb) into
                                        public/models/<id>.glb: only what changed; --check writes
                                        nothing and fails when a model is stale
-  model search <query...> [--category c] [--use instanced|static] [--max-triangles n]
+  model search <query...> [--style lowpoly|stylized|realistic|voxel] [--use instanced|static] [--max-triangles n]
                [--source a,b] [--limit n] [--json]
-                                       Search every enabled model source (Poly Haven built in) for
+                                       Search every enabled model library at once, best first, for
                                        models light enough to reduce to the triangle cap
   model fetch <provider:id> [--as id] [--use instanced|static|animated] [--max-triangles n]
               [--resolution 1k|2k|4k|8k] [--max-download-mb n] [--force]
@@ -368,8 +368,9 @@ async function main() {
         const result = await searchModels(rest.join(' '), {
           category: typeof flags.category === 'string' ? flags.category : null,
           maxTriangles: cap,
-          limit: typeof flags.limit === 'string' ? Number(flags.limit) : 8,
-          only: typeof flags.source === 'string' ? flags.source.split(',') : null
+          limit: typeof flags.limit === 'string' ? Number(flags.limit) : 12,
+          only: typeof flags.source === 'string' ? flags.source.split(',') : null,
+          style: typeof flags.style === 'string' ? flags.style : null
         });
 
         console.log(flags.json === true ? JSON.stringify(result, null, 2) : formatSearch(result));

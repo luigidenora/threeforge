@@ -182,6 +182,8 @@ before(async () => {
       res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
     };
 
+    if (url.pathname.startsWith('/dl/')) seen.downloadAuth = req.headers.authorization ?? null;
+
     if (url.pathname === '/search') return send({ results: Object.keys(catalogue).filter((s) => s.includes(url.searchParams.get('q').split(' ')[0])).map((slug) => ({ slug, score: 0.9 })) });
     if (url.pathname === '/assets') return send(catalogue);
     if (url.pathname.startsWith('/info/')) return send(catalogue[url.pathname.slice(6)]);
@@ -235,6 +237,36 @@ before(async () => {
     }
     if (url.pathname.startsWith('/dl/si/')) return send(files.get('/dl/sf/pine.glb'), 'model/gltf-binary');
 
+    // 3dassets.dev, Polyfork, 3D Valley: only "pine" matches, so the other tests see nothing from them.
+    const pine = url.searchParams.get('q')?.includes('pine') === true;
+    const asset3da = { slug: 'pine-3da', title: 'Stylized pine', status: 'published', url: 'https://3dassets.dev/assets/pine-3da', cdnUrl: `${base}/dl/sf/pine.glb`, thumbnailUrl: 'https://cdn.3dassets.dev/assets/1/v1/thumb.webp', category: { slug: 'nature' }, tags: [{ slug: 'stylized' }], license: { slug: 'cc0-1.0', attributionRequired: false }, contributor: { name: '3D Assets' }, stats: { triangles: 32, fileSize: 2000, sizeMeters: [1, 2, 1] } };
+    const assetPf = { id: 'pine-pf', title: 'Pine', triangles: 32, free: true, page: 'https://polyfork.dev/asset/pine-pf', thumbnail: 'https://polyfork.dev/files/pine-pf/renders/hero.png', size_m: { x: 1, y: 2, z: 1 }, download: { glb: `${base}/dl/sf/pine.glb` } };
+    const asset3dv = (id) => ({ id, name: 'Valley pine', license: 'CC0-1.0', tris: 32, size_m: [1, 2, 1], preview: `https://3dvalley.com/assets/${id}/preview`, download: id === 'evil' ? 'https://evil.example/steal' : `${base}/3dv/assets/${id}/download`, credit: '"Valley pine" by Kenney, CC0, via 3D Valley' });
+
+    if (url.pathname === '/3da/assets') {
+      seen.threedassetsStyle = url.searchParams.get('style');
+
+      return send({ data: pine ? [asset3da] : [], page: 1, totalPages: 1, total: pine ? 1 : 0 });
+    }
+    if (url.pathname === '/3da/assets/pine-3da') return send({ data: asset3da });
+    if (url.pathname === '/pf/assets') return send({ total: pine ? 1 : 0, assets: pine ? [assetPf] : [] });
+    if (url.pathname === '/pf/assets/pine-pf') return send(assetPf);
+    if (url.pathname.startsWith('/3dv/')) {
+      seen.threedvalleyAuth = req.headers.authorization ?? null;
+      if (url.pathname === '/3dv/account') return send({ email: 'ana@example.com' });
+      if (url.pathname === '/3dv/assets') {
+        seen.threedvalleyStyle = url.searchParams.get('style');
+
+        return send({ results: pine ? [asset3dv('pv1')] : [], total: pine ? 1 : 0, next_cursor: null });
+      }
+      if (url.pathname.endsWith('/download')) {
+        res.writeHead(302, { Location: `${base}/dl/sf/pine.glb` });
+
+        return res.end();
+      }
+      if (url.pathname.startsWith('/3dv/assets/')) return send(asset3dv(url.pathname.split('/')[3]));
+    }
+
     // Poly Pizza
     if (url.pathname.startsWith('/pp/search/')) {
       seen.polypizzaAuth = req.headers['x-auth-token'] ?? null;
@@ -265,6 +297,21 @@ before(async () => {
 
 after(() => server.close());
 
+/** Every built-in source pointed at the fake server, with no keys: no test ever reaches a real library. */
+const fakeApis = () => ({
+  THREE_EZ_FORGE_POLYHAVEN_API: base,
+  THREE_EZ_FORGE_SKETCHFAB_API: `${base}/sf`,
+  THREE_EZ_FORGE_SMITHSONIAN_3D_API: `${base}/si3d`,
+  THREE_EZ_FORGE_SMITHSONIAN_OA_API: `${base}/sioa`,
+  THREE_EZ_FORGE_POLYPIZZA_API: `${base}/pp`,
+  THREE_EZ_FORGE_3DASSETS_API: `${base}/3da`,
+  THREE_EZ_FORGE_POLYFORK_API: `${base}/pf`,
+  THREE_EZ_FORGE_3DVALLEY_API: `${base}/3dv`,
+  SKETCHFAB_API_TOKEN: '',
+  POLY_PIZZA_API_KEY: '',
+  THREE_D_VALLEY_API_KEY: ''
+});
+
 function forge(args, { cwd = sandbox, env = {} } = {}) {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [CLI, ...args], {
@@ -272,13 +319,7 @@ function forge(args, { cwd = sandbox, env = {} } = {}) {
       env: {
         ...process.env,
         THREE_EZ_FORGE_CONFIG_DIR: config,
-        THREE_EZ_FORGE_POLYHAVEN_API: base,
-        THREE_EZ_FORGE_SKETCHFAB_API: `${base}/sf`,
-        THREE_EZ_FORGE_SMITHSONIAN_3D_API: `${base}/si3d`,
-        THREE_EZ_FORGE_SMITHSONIAN_OA_API: `${base}/sioa`,
-        THREE_EZ_FORGE_POLYPIZZA_API: `${base}/pp`,
-        SKETCHFAB_API_TOKEN: '',
-        POLY_PIZZA_API_KEY: '',
+        ...fakeApis(),
         ...env
       }
     });
@@ -312,7 +353,7 @@ test('search reads the catalogue, hides sources too heavy for the cap, and names
   assert.match(r.out, /polyhaven:rock_scan/);
   assert.doesNotMatch(r.out, /rock_heavy/, '9M triangles is over 60× the cap');
   assert.match(r.out, /heavier match\(es\) hidden/);
-  assert.match(r.out, /Rock scan: https:\/\/polyhaven.com\/a\/rock_scan/, 'each result names its source and links its page');
+  assert.match(r.out, /polyhaven:rock_scan .*Rock scan\n\s+https:\/\/polyhaven.com\/a\/rock_scan/, 'each result names its source and links its page');
   assert.match(r.out, /preview: https:\/\/cdn\.polyhaven\.com\/asset_img\/thumbs\/rock_scan\.png/, 'and shows a preview image');
 });
 
@@ -552,7 +593,7 @@ const SERVER = join(dirname(fileURLToPath(import.meta.url)), '..', 'mcp', 'model
 function mcpSession({ dialogs = true, answers = [], env = {}, cwd = sandbox, clientName = 'test' } = {}) {
   const child = spawn(process.execPath, [SERVER], {
     cwd,
-    env: { ...process.env, THREE_EZ_FORGE_CONFIG_DIR: config, THREE_EZ_FORGE_POLYHAVEN_API: base, THREE_EZ_FORGE_SKETCHFAB_API: `${base}/sf`, THREE_EZ_FORGE_SMITHSONIAN_3D_API: `${base}/si3d`, THREE_EZ_FORGE_SMITHSONIAN_OA_API: `${base}/sioa`, THREE_EZ_FORGE_POLYPIZZA_API: `${base}/pp`, SKETCHFAB_API_TOKEN: '', POLY_PIZZA_API_KEY: '', FORGE_NO_OPEN: '1', SSH_CONNECTION: '', SSH_TTY: '', ...env }
+    env: { ...process.env, THREE_EZ_FORGE_CONFIG_DIR: config, ...fakeApis(), FORGE_NO_OPEN: '1', SSH_CONNECTION: '', SSH_TTY: '', ...env }
   });
   const waiting = new Map();
   const asked = [];
@@ -610,6 +651,53 @@ async function postKey(url, key) {
 
   return { status: response.status, text: await response.text() };
 }
+
+test('3dassets.dev and Polyfork need no key; 3D Valley filters by style and sends its key only to its own host', async () => {
+  const env = { THREE_D_VALLEY_API_KEY: 'v-key' };
+  const search = await forge(['model', 'search', 'pine', '--style', 'lowpoly', '--source', '3dassets,polyfork,3dvalley'], { env });
+
+  assert.equal(search.code, 0, search.err);
+  assert.match(search.out, /in a lowpoly style/);
+  assert.match(search.out, /3dassets:pine-3da .*CC0-1\.0\s+Stylized pine\n\s+https:\/\/3dassets\.dev\/assets\/pine-3da\s+preview: https:\/\/cdn\.3dassets\.dev\//);
+  assert.match(search.out, /3dvalley:pv1 [\s\S]*preview: https:\/\/3dvalley\.com\/assets\/pv1\/preview\?size=256/);
+  assert.doesNotMatch(search.out, /polyfork:/, 'Polyfork is CC BY: hidden while only CC0 is allowed');
+  assert.equal(seen.threedassetsStyle, 'low-poly');
+  assert.equal(seen.threedvalleyStyle, 'lowpoly');
+  assert.equal(seen.threedvalleyAuth, 'Bearer v-key');
+
+  writeFileSync(join(config, 'sources.json'), JSON.stringify({ licenses: ['CC0-1.0', 'CC-BY-4.0'] }));
+
+  const dir = project('newlibs');
+
+  for (const [ref, as] of [['3dassets:pine-3da', 'pine-a'], ['polyfork:pine-pf', 'pine-p'], ['3dvalley:pv1', 'pine-v']]) {
+    const f = await forge(['model', 'fetch', ref, '--as', as], { cwd: dir, env });
+
+    assert.equal(f.code, 0, `${ref}: ${f.err}`);
+    assert.ok(existsSync(join(dir, 'models', as, 'source.glb')), ref);
+  }
+
+  assert.equal(seen.downloadAuth, null, 'the file itself is fetched without the key');
+
+  const credits = readFileSync(join(dir, 'models/CREDITS.md'), 'utf8');
+
+  assert.match(credits, /Pine by Polyfork \(https:\/\/polyfork\.dev\/asset\/pine-pf\), CC BY 4\.0, modified/);
+  assert.match(credits, /pine-v[\s\S]*3D Valley/);
+
+  const evil = await forge(['model', 'fetch', '3dvalley:evil', '--as', 'evil'], { cwd: dir, env });
+
+  assert.notEqual(evil.code, 0);
+  assert.match(evil.err, /outside 127\.0\.0\.1:\d+: refused/);
+  writeFileSync(join(config, 'sources.json'), JSON.stringify({ licenses: ['CC0-1.0'] }));
+});
+
+test('search ranks every source together: the best few rows, no source filling the list', async () => {
+  const search = await forge(['model', 'search', 'pine', '--limit', '3', '--json'], { env: { POLY_PIZZA_API_KEY: 'pp-key', THREE_D_VALLEY_API_KEY: 'v-key' } });
+  const result = JSON.parse(search.out);
+
+  assert.equal(result.rows.length, 3);
+  assert.ok(result.more > 0, 'the rest is counted, not printed');
+  assert.ok(new Set(result.rows.map((r) => r.provider)).size >= 2, `varied: ${result.rows.map((r) => r.ref).join(', ')}`);
+});
 
 test('MCP: choose the libraries in a dialog, then log in to the chosen one that needs a key; the key never comes back', async () => {
   rmSync(join(config, 'credentials.json'), { force: true });
@@ -745,7 +833,7 @@ test('CLI: login checks and stores a key for this user only, logout removes it, 
   rmSync(join(config, 'credentials.json'), { force: true });
 
   const pageRun = await new Promise((resolvePromise) => {
-    const child = spawn(process.execPath, [CLI, 'model', 'login', 'sketchfab'], { env: { ...process.env, THREE_EZ_FORGE_CONFIG_DIR: config, THREE_EZ_FORGE_SKETCHFAB_API: `${base}/sf`, SKETCHFAB_API_TOKEN: '', FORGE_NO_OPEN: '1', SSH_CONNECTION: '', SSH_TTY: '' } });
+    const child = spawn(process.execPath, [CLI, 'model', 'login', 'sketchfab'], { env: { ...process.env, THREE_EZ_FORGE_CONFIG_DIR: config, ...fakeApis(), FORGE_NO_OPEN: '1', SSH_CONNECTION: '', SSH_TTY: '' } });
     let out = '';
     let posted = false;
 
@@ -767,7 +855,7 @@ test('CLI: login checks and stores a key for this user only, logout removes it, 
   rmSync(join(config, 'credentials.json'), { force: true });
 
   const loginRun = await new Promise((resolvePromise) => {
-    const child = spawn(process.execPath, [CLI, 'model', 'login', 'sketchfab', '--terminal'], { env: { ...process.env, THREE_EZ_FORGE_CONFIG_DIR: config, THREE_EZ_FORGE_SKETCHFAB_API: `${base}/sf`, SKETCHFAB_API_TOKEN: '' } });
+    const child = spawn(process.execPath, [CLI, 'model', 'login', 'sketchfab', '--terminal'], { env: { ...process.env, THREE_EZ_FORGE_CONFIG_DIR: config, ...fakeApis() } });
     let out = '';
 
     child.stdout.on('data', (d) => (out += d));

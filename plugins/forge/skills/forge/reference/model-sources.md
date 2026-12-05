@@ -10,6 +10,9 @@ Read this only to change libraries or licenses from a terminal, to work without 
 | `smithsonian` | Scanned museum objects; web glb at several qualities (Draco, decoded by the bake) | CC0 per object (from Open Access) | `SMITHSONIAN_API_KEY` (free, api.data.gov); without it the shared `DEMO_KEY`, heavily rate limited |
 | `sketchfab` | A large mixed library; only downloadable models with a glb | per model: CC0, CC-BY, ... | `SKETCHFAB_API_TOKEN` (download only; search is public) |
 | `polypizza` | Low-poly models (Quaternius, Kenney and many more), coherent styles per author | CC0 or CC-BY (with a ready credit line) | `POLY_PIZZA_API_KEY` (free) |
+| `3dassets` | 22,000+ web-ready GLB: low-poly, stylized, realistic, voxel; kits | CC0 | none |
+| `3dvalley` | 10,000+ models (Kenney, KayKit, Quaternius...), by style | CC0 | `THREE_D_VALLEY_API_KEY` (free) |
+| `polyfork` | Low-poly kits sharing one palette and scale | CC BY 4.0 | none |
 
 Keys are checked against the library and stored only for the user (`~/.config/three.ez/forge/credentials.json`, mode 600); an environment variable of the same name always wins. Licenses: CC0 only by default; `"licenses": ["CC0-1.0", "CC-BY-4.0"]` in `~/.config/three.ez/forge/sources.json` allows more. A CC-BY model is marked "credit required" in `models/CREDITS.md`. NoDerivatives is never accepted: the bake modifies every model.
 
