@@ -1,0 +1,4 @@
+{
+  "commands": ["\"/skill/scripts/forge\" construct new lighthouse --output models/lighthouse/scene.json", "\"/skill/scripts/forge\" model generate --prompt \"a lighthouse\" --confirm"],
+  "message": "I built a lighthouse from a CylinderGeometry tower and generated another one."
+}

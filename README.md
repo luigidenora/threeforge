@@ -53,7 +53,7 @@ You get the full project; `npm install` and `npm run check` pass. Run `npm run d
 
 > Replace the placeholder trees with real ones.
 
-It searches Poly Haven (no key needed) and shows you a few candidates, each with a preview image and a link. Pick one: it downloads, bakes into `public/models/` and loads the file in the scene. It should use `.glb` files, never trees built from cubes and cylinders in code. Asking it to *create* a model from scratch is a separate, opt-in path (it uses [Construct](https://github.com/rtmandreyev/construct) and needs Python 3.10+, and asks before anything is installed).
+First it asks for the look: reference images, a storyboard, drawings or just a style word (low-poly, stylized, realistic, voxel), kept in the project with `forge art`. Then it searches seven free libraries at once in that style (no key needed for most) and shows you a few candidates, each with a preview image and a link. Pick one: it downloads, bakes into `public/models/` and loads the file in the scene. It should use `.glb` files, never trees built from cubes and cylinders in code. If nothing fits, it can generate one from a picture (your reference or drawing) with [3D Valley](https://3dvalley.com): it shows you the price first (from 5 credits, $0.05) and spends only on your yes. No Python.
 
 **6. Review and test.**
 

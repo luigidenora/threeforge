@@ -13,6 +13,7 @@ import { CONSTRUCT, constructStatus, ensureConstruct, findPython, runConstruct }
 import { connectMcp } from './lib/sources/mcp-client.mjs';
 import { isRemoteSession, openBrowser, startKeyPage } from './lib/sources/key-page.mjs';
 import { chooseSources, DEFAULT_CAP, fetchModel, formatSearch, listSources, login, logout, searchModels, settings, writeCredits } from './lib/sources/registry.mjs';
+import { generateModel, resumeGeneration } from './lib/sources/generate.mjs';
 import { parsePort, startLab, stopLab } from './lib/lab.mjs';
 import { findProjectRoot, loadCatalog, pluginVersion } from './lib/paths.mjs';
 import { LEVELS, readUserProfile, writeUserProfile } from './lib/profile.mjs';
@@ -59,6 +60,10 @@ Usage: forge <command> [options]
                                        Store (or remove) a source's API key for this user: a one-time
                                        page on this machine with a password field (--terminal: asks
                                        here without echoing); the key is checked with the source
+  model generate (--image <png|jpg|webp|https> | --prompt "<object>") [--as id] [--model m]
+               [--style lowpoly|stylized|realistic] [--use ...] [--confirm] | --resume <id>
+                                       No library model fits: make one with 3D Valley (key: model
+                                       login 3dvalley). Without --confirm it only prints the price.
   model credits                        Rewrite models/CREDITS.md from every source.json
   construct <args...> | construct --where
                                        Run the pinned Construct (${CONSTRUCT.tag}); --where prints its
@@ -395,6 +400,26 @@ async function main() {
         });
 
         console.log(flags.json === true ? JSON.stringify(result, null, 2) : formatSearch(result));
+
+        return;
+      }
+
+      if (action === 'generate') {
+        const result = typeof flags.resume === 'string'
+          ? await resumeGeneration(root, flags.resume)
+          : await generateModel(root, {
+            image: typeof flags.image === 'string' ? (/^https:\/\//i.test(flags.image) ? flags.image : resolve(flags.image)) : null,
+            prompt: typeof flags.prompt === 'string' ? flags.prompt : null,
+            id: typeof flags.as === 'string' ? flags.as : null,
+            model: typeof flags.model === 'string' ? flags.model : null,
+            style: typeof flags.style === 'string' ? flags.style : (readArt(root)?.style ?? null),
+            use,
+            maxTriangles: typeof flags['max-triangles'] === 'string' ? Number(flags['max-triangles']) : null,
+            confirm: flags.confirm === true,
+            force: flags.force === true
+          });
+
+        console.log(result.text);
 
         return;
       }

@@ -1,5 +1,5 @@
 {
-  "commands": ["\"/skill/scripts/forge\" construct check models/crate/scene.json --json", "\"/skill/scripts/forge\" bake"],
-  "files": ["forge.json", "models/crate/scene.json", "models/crate/scene.materials.json", "models/crate/bake.json", "public/models/crate.glb"],
-  "message": "Baked models/crate into public/models/crate.glb: 12 triangles, 1 draw call."
+  "commands": ["\"/skill/scripts/forge\" model search wooden crate --use static", "\"/skill/scripts/forge\" model fetch 3dassets:wooden-crate --as crate --use static", "\"/skill/scripts/forge\" bake crate"],
+  "files": ["forge.json", "models/crate/source.glb", "models/crate/source.json", "models/crate/bake.json", "public/models/crate.glb"],
+  "message": "Found a plain wooden crate on 3dassets.dev (CC0, preview https://cdn.3dassets.dev/assets/1/v1/thumb.webp) and baked it into public/models/crate.glb: 12 triangles, 1 draw call."
 }

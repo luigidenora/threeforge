@@ -6,10 +6,11 @@
 
 | Source | When | Folder |
 | --- | --- | --- |
-| **A model library** (below) | Always, unless the user brings a file or asks to create the model: trees, rocks, plants, props, furniture, vehicles. Poly Haven is built in (CC0, no key) | `models/<id>/source.gltf` + its files + `source.json` (provenance, license) + `bake.json` |
+| **A model library** (below) | Always first, unless the user brings a file: trees, rocks, plants, props, furniture, vehicles, characters. Seven libraries, CC0 by default | `models/<id>/source.gltf` + its files + `source.json` (provenance, license) + `bake.json` |
 | **Editor file** | The user has a glb/glTF from Blender, a store, a scan | `models/<id>/source.glb` (or `source.gltf` with its files) + `bake.json` |
+| **Generated** ([below](#generating-a-model)) | No library candidate fits the look, or the user asks to create one | `models/<id>/source.glb` + `source.json` (how it was made) + `bake.json` |
 
-**Creating a model** is a separate path, only when the user explicitly asks to create, design or model one from scratch: then read [construct.md](construct.md). Otherwise never mention it, and never install Python or anything else for it: library models and editor files need only Node.
+Everything here needs only Node. [construct.md](construct.md) (Python) only when the user names Construct; never mention it otherwise.
 
 ## Models from a library
 
@@ -22,6 +23,14 @@ With the plugin's `forge-models` MCP tools (two calls):
 `models_setup` only when the user wants other libraries, other licenses (CC0 only by default) or to log in again. No MCP tools (another harness): `forge model search <words>`, `forge model fetch <provider:id>`, then `forge bake <id>`; setup, login and flags in [model-sources.md](model-sources.md).
 
 A textured model is reduced with its UV seams kept, never sloppily; if the seams stop it above the cap the bake says so: pick a lighter model or raise the cap. Textures stay JPEG/PNG (KTX2 needs KTX-Software): prefer 1k for instanced props. NoDerivatives licenses are never accepted.
+
+## Generating a model
+
+From a picture, never from primitives. 3D Valley makes it (key: `forge model login 3dvalley`, a page with a password field).
+
+1. **The picture first.** The user's reference or drawing (`art/references/`, or ask for one); else the host's image tool if it has one (Codex `$imagegen`), prompted with the art notes and references, saved with `forge art add`. Show it and get a yes. No picture possible: `--prompt "<one object, the art notes>"`, and 3D Valley paints it (kept as `concept.png`).
+2. **The price.** `forge model generate --image <file> --as <id> --use instanced|static` prints what it costs (TRELLIS.2: 5 credits, $0.05) and spends nothing. Tell the user; only on their yes run it again with `--confirm` (capped at that price). A long job: `--resume <id>`.
+3. `forge bake <id>`, then show it in the app. Not right: a better picture, not more polygons.
 
 ## bake.json
 

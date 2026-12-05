@@ -4,5 +4,6 @@ target: tools
 weight: 1
 ---
 
-construct\\?"?\s+check
+model\\?"?\s+search
+model\\?"?\s+(fetch|generate)
 \\?"?\s+bake(?!\s+--check)

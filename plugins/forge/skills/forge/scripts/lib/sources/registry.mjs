@@ -52,7 +52,7 @@ export function allowedUrl(url) {
 }
 
 /** What sources fetch with: HTTPS only, forge's User-Agent, extra headers (API keys) only where a source adds them. */
-const http = {
+export const http = {
   async json(url, { signal, headers = {} } = {}) {
     if (!allowedUrl(url)) throw new Error(`refusing ${url}: HTTPS only`);
 
@@ -397,9 +397,12 @@ export function writeCredits(root) {
   if (rows.length === 0) return null;
 
   const path = join(base, 'CREDITS.md');
+  const generated = rows.some((r) => r.includes('LicenseRef-Generated'));
   const intro = mustCredit
     ? 'Some models below are CC-BY: the app must show their credit (author, title, license) where users can see it.'
-    : 'Every model below is public domain (CC0): no credit is required, they are listed anyway.';
+    : generated
+      ? 'No model below requires a credit: library ones are public domain (CC0), generated ones belong to the user under the provider\'s terms.'
+      : 'Every model below is public domain (CC0): no credit is required, they are listed anyway.';
 
   writeFileSync(path, `# Model credits\n\n${intro}\n\n| Model | Source | From | Authors | License | Credit required |\n| --- | --- | --- | --- | --- | --- |\n${rows.join('\n')}\n`);
 
@@ -429,6 +432,7 @@ export function formatSearch(result) {
   for (const note of result.notes) lines.push(`note: ${note}`);
   if (result.artMissing) lines.push('', 'No art direction in this project yet: ask the user (the designer or art director first) for references, a storyboard, drawings or a style word, store them with forge art, then search again in that style.');
   if (result.rows.length > 0) lines.push('', 'Show the user each candidate you propose with its preview image and page link, never the names alone.', 'Fetch one: forge model fetch <provider:id> [--as <id>] [--use instanced|static] [--max-triangles n], then forge bake');
+  lines.push(`${result.rows.length > 0 ? 'None fits the look' : 'Nothing here'}: generate one from a picture (forge model generate, reference/models.md#generating-a-model), never from primitives.`);
 
   return lines.join('\n');
 }

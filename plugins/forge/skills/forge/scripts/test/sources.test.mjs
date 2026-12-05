@@ -236,6 +236,7 @@ before(async () => {
       return send({ response: { rows: [{ content: { descriptiveNonRepeating: { metadata_usage: { access }, record_link: 'https://collections.si.edu/x', data_source: 'NMNH' } } }] } });
     }
     if (url.pathname.startsWith('/dl/si/')) return send(files.get('/dl/sf/pine.glb'), 'model/gltf-binary');
+    if (url.pathname === '/dl/concept.png') return send(Buffer.from('png'), 'image/png');
 
     // 3dassets.dev, Polyfork, 3D Valley: only "pine" matches, so the other tests see nothing from them.
     const pine = url.searchParams.get('q')?.includes('pine') === true;
@@ -254,6 +255,28 @@ before(async () => {
     if (url.pathname.startsWith('/3dv/')) {
       seen.threedvalleyAuth = req.headers.authorization ?? null;
       if (url.pathname === '/3dv/account') return send({ email: 'ana@example.com' });
+      if (url.pathname === '/3dv/tools') {
+        const models = [{ id: 'trellis-2', name: 'TRELLIS.2 Standard', credits: 5, seconds: 60, default: true }, { id: 'tripo-3-1', name: 'Tripo 3.1', credits: 50, seconds: 90, default: false }];
+
+        return send({ tools: [{ id: 'image-to-3d', name: 'Image to 3D', models }, { id: 'text-to-3d', name: 'Text to 3D', models }] });
+      }
+      if (url.pathname === '/3dv/jobs' && req.method === 'POST') {
+        let body = '';
+
+        req.on('data', (d) => (body += d));
+        req.on('end', () => {
+          seen.job = { body: JSON.parse(body), prefer: req.headers.prefer, idempotency: req.headers['idempotency-key'], auth: req.headers.authorization };
+
+          const slow = seen.job.body.input.prompt?.includes('slow');
+          const done = { id: slow ? 'job_slow' : 'job_1', status: slow ? 'running' : 'succeeded', progress: slow ? 0.4 : 1, credits: { price: 5, charged: 5 }, output: slow ? null : { glb: { url: `${base}/dl/sf/pine.glb` }, ...(seen.job.body.input.prompt ? { image: { url: `${base}/dl/concept.png` } } : {}), stats: { tris: 32, size_m: [1, 2, 1] } }, finished_at: slow ? null : '2026-12-05T10:00:00Z' };
+
+          res.writeHead(slow ? 202 : 201, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(done));
+        });
+
+        return;
+      }
+      if (url.pathname === '/3dv/jobs/job_slow') return send({ id: 'job_slow', status: 'succeeded', credits: { price: 5, charged: 5 }, output: { glb: { url: `${base}/dl/sf/pine.glb` }, stats: { tris: 32 } }, finished_at: '2026-12-05T10:01:00Z' });
       if (url.pathname === '/3dv/assets') {
         seen.threedvalleyStyle = url.searchParams.get('style');
 
@@ -688,6 +711,68 @@ test('3dassets.dev and Polyfork need no key; 3D Valley filters by style and send
   assert.notEqual(evil.code, 0);
   assert.match(evil.err, /outside 127\.0\.0\.1:\d+: refused/);
   writeFileSync(join(config, 'sources.json'), JSON.stringify({ licenses: ['CC0-1.0'] }));
+});
+
+test('generate: priced first, spends only with --confirm and capped at the price, a long job resumes, the result is a source like any other', async () => {
+  const dir = project('generate');
+  const env = { THREE_D_VALLEY_API_KEY: 'v-key' };
+  const picture = join(dir, 'lighthouse.png');
+
+  writeFileSync(picture, Buffer.from('fake png'));
+  seen.job = null;
+
+  const priced = await forge(['model', 'generate', '--image', picture, '--as', 'lighthouse', '--use', 'static'], { cwd: dir, env });
+
+  assert.equal(priced.code, 0, priced.err);
+  assert.match(priced.out, /Image to 3D with TRELLIS\.2 Standard: 5 credits \(\$0\.05\)/);
+  assert.match(priced.out, /run again with --confirm only once they agree/);
+  assert.equal(seen.job, null, 'no job without --confirm');
+  assert.ok(!existsSync(join(dir, 'models/lighthouse')));
+
+  const made = await forge(['model', 'generate', '--image', picture, '--as', 'lighthouse', '--use', 'static', '--confirm'], { cwd: dir, env });
+
+  assert.equal(made.code, 0, made.err);
+  assert.equal(seen.job.auth, 'Bearer v-key');
+  assert.equal(seen.job.body.tool, 'image-to-3d');
+  assert.equal(seen.job.body.max_credits, 5, 'never more than the price the user agreed to');
+  assert.equal(seen.job.body.options.max_faces, 80000, 'twice the static cap: the bake reduces it');
+  assert.match(seen.job.body.input.image, /^data:image\/png;base64,/);
+  assert.match(seen.job.idempotency, /^[0-9a-f]{64}$/, 'a retried request never pays twice');
+  assert.equal(seen.downloadAuth, null, 'the result is fetched without the key');
+
+  const source = JSON.parse(readFileSync(join(dir, 'models/lighthouse/source.json'), 'utf8'));
+
+  assert.equal(source.license, 'LicenseRef-Generated');
+  assert.equal(source.generated.tool, 'image-to-3d');
+  assert.equal(source.generated.image.file, 'lighthouse.png');
+  assert.equal(source.generated.credits, 5);
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'models/lighthouse/bake.json'), 'utf8')), { use: 'static', maxTriangles: 40000 });
+  assert.match(readFileSync(join(dir, 'models/CREDITS.md'), 'utf8'), /generated ones belong to the user/);
+
+  const described = await forge(['model', 'generate', '--prompt', 'a stylized barrel', '--style', 'stylized', '--confirm'], { cwd: dir, env });
+
+  assert.equal(described.code, 0, described.err);
+  assert.equal(seen.job.body.tool, 'text-to-3d');
+  assert.equal(seen.job.body.options.style, 'stylized');
+  assert.ok(existsSync(join(dir, 'models/a-stylized-barrel/concept.png')), 'the painted picture is kept to show the user');
+
+  const slow = await forge(['model', 'generate', '--prompt', 'a slow tower', '--as', 'tower', '--confirm'], { cwd: dir, env });
+
+  assert.match(slow.out, /Still generating \(running, 40%\): forge model generate --resume tower/);
+  assert.ok(!existsSync(join(dir, 'models/tower')));
+
+  const resumed = await forge(['model', 'generate', '--resume', 'tower'], { cwd: dir, env });
+
+  assert.equal(resumed.code, 0, resumed.err);
+  assert.ok(existsSync(join(dir, 'models/tower/source.glb')));
+  assert.match(resumed.out, /Next: forge bake tower/);
+
+  const noKey = await forge(['model', 'generate', '--prompt', 'a crate', '--confirm'], { cwd: dir });
+
+  assert.match(noKey.err, /needs a 3D Valley key \(free account\): forge model login 3dvalley/);
+  writeFileSync(join(dir, 'notes.txt'), 'x');
+  assert.match((await forge(['model', 'generate', '--image', join(dir, 'notes.txt'), '--confirm'], { cwd: dir, env })).err, /PNG, JPEG or WebP/);
+  assert.match((await forge(['model', 'generate', '--image', picture, '--as', 'lighthouse'], { cwd: dir, env })).err, /already exists/);
 });
 
 test('search ranks every source together: the best few rows, no source filling the list', async () => {

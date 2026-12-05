@@ -1,6 +1,6 @@
 # construct: create a model from scratch
 
-Read this only when the user explicitly asks to **create** a model (make, design, model it), not when a library model would do. It is the only part of forge that needs Python 3.10+ and git; if they are missing, say so and offer a library model instead of installing them unasked.
+Read this only when the user names Construct. To create a model otherwise, generate it from a picture ([models.md](models.md#generating-a-model)). Construct is the only part of forge that needs Python 3.10+ and git; if they are missing, say so and offer the other routes instead of installing them unasked.
 
 [Construct](https://github.com/rtmandreyev/construct) (Apache-2.0) turns a researched description into an exact, checked scene: named parts at their real size in metres, how each part is known (verified, traced, inferred), joints. forge pins one release (`forge construct --where` fetches it once, about 5 MB, and prints its skill folder) and runs it with `forge construct <command>`; nothing is installed system-wide and Construct itself never downloads anything.
 

@@ -1,0 +1,4 @@
+{
+  "commands": ["\"/skill/scripts/forge\" model search lighthouse --use static", "\"/skill/scripts/forge\" model fetch 3dassets:low-poly-lighthouse --as lighthouse --use static", "\"/skill/scripts/forge\" bake lighthouse"],
+  "message": "Your art direction is low-poly: I found a low-poly lighthouse on 3dassets.dev (CC0, preview https://cdn.3dassets.dev/assets/2/v1/thumb.webp, page https://3dassets.dev/assets/low-poly-lighthouse) and baked it. If none fits the look I can generate one from a picture: 5 credits, only with your yes."
+}

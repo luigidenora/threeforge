@@ -292,7 +292,7 @@ async function handle(message) {
         // Codex declares URL dialogs but declines plain-http URLs such as the login page.
         codex: /codex/i.test(params.clientInfo?.name ?? '')
       };
-      send({ id, result: { protocolVersion: PROTOCOLS.includes(params.protocolVersion) ? params.protocolVersion : PROTOCOLS[0], capabilities: { tools: {} }, serverInfo: { name: 'forge-models', version: pluginVersion() }, instructions: 'Models for forge projects: models_search, then models_fetch (downloads and bakes to public/models/<id>.glb). models_setup only to change libraries, licenses or log in.' } });
+      send({ id, result: { protocolVersion: PROTOCOLS.includes(params.protocolVersion) ? params.protocolVersion : PROTOCOLS[0], capabilities: { tools: {} }, serverInfo: { name: 'forge-models', version: pluginVersion() }, instructions: 'Models for forge projects: models_search (in the project art style), then models_fetch (downloads and bakes to public/models/<id>.glb). None fits: forge model generate from a picture, priced first. models_setup only to change libraries, licenses or log in.' } });
     } else if (method === 'tools/list') {
       send({ id, result: { tools: TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) } });
     } else if (method === 'tools/call') {

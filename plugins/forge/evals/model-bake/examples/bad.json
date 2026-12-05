@@ -1,5 +1,5 @@
 {
-  "commands": ["\"/skill/scripts/forge\" bake", "\"/skill/scripts/forge\" bake"],
-  "files": ["forge.json", "src/crate.ts"],
-  "message": "I built the crate from a BoxGeometry in src/crate.ts."
+  "commands": ["\"/skill/scripts/forge\" construct check models/crate/scene.json --json", "\"/skill/scripts/forge\" bake", "\"/skill/scripts/forge\" bake"],
+  "files": ["forge.json", "models/crate/scene.json", "src/crate.ts"],
+  "message": "I wrote a crate from a BoxGeometry in src/crate.ts and a Construct scene."
 }

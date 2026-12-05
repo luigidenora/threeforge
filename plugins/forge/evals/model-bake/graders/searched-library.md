@@ -4,4 +4,4 @@ weight: 1
 target: trace
 ---
 
-construct["']?\s+check
+model\\?"?\s+search|models_search
