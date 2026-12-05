@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { after, before, test } from 'node:test';
-import { compareVersions, installKind, UPDATE_COMMANDS, updateCheckOff, updateCommand } from '../lib/update.mjs';
+import { compareVersions, installKind, latestRelease, parseReleases, UPDATE_COMMANDS, updateCheckOff, updateCommand } from '../lib/update.mjs';
 import { pluginVersion, SKILL_DIR } from '../lib/paths.mjs';
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), '..', 'cli.mjs');
@@ -14,6 +14,7 @@ const REPO = resolve(SKILL_DIR, '..', '..', '..', '..');
 const GIT_UPDATE = `git -C "${REPO}" pull --ff-only`;
 const sandbox = mkdtempSync(join(process.env.THREE_EZ_FORGE_TEST_TMP ?? tmpdir(), 'forge-update-test-'));
 const served = { version: '9.0.0', hang: false };
+const notes = (version) => `https://github.com/luigidenora/threeforge/releases/tag/v${version}`;
 let requests = 0;
 let server;
 let base;
@@ -22,11 +23,15 @@ before(async () => {
   server = createServer((req, res) => {
     requests++;
     if (served.hang) return; // never answers: the check must give up on its own
-    res.writeHead(200, { 'Content-Type': 'text/markdown' });
-    res.end(`---\nname: forge\nversion: ${served.version}\n---\n# forge\n`);
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify([
+      { tag_name: 'v99.0.0', html_url: notes('99.0.0'), draft: true, prerelease: false }, // a draft is not a release
+      { tag_name: `v${served.version}`, html_url: notes(served.version), draft: false, prerelease: served.version.includes('-') },
+      { tag_name: 'v0.0.1', html_url: notes('0.0.1'), draft: false, prerelease: false }
+    ]));
   });
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
-  base = `http://127.0.0.1:${server.address().port}/SKILL.md`;
+  base = `http://127.0.0.1:${server.address().port}/releases`;
 });
 
 after(() => server.closeAllConnections?.() ?? server.close());
@@ -56,6 +61,23 @@ test('versions compare by semver precedence, prereleases included', () => {
   assert.equal(compareVersions('0.1.0-alpha.2', '0.1.0-alpha.2'), 0);
   assert.equal(compareVersions('0.1.0-alpha', '0.1.0-alpha.1'), -1);
   assert.equal(compareVersions('garbage', '0.1.0'), 0, 'an unreadable version never claims an update');
+});
+
+test('the latest release counts, not main: drafts and stray tags are ignored, prereleases only for prerelease users', () => {
+  const releases = parseReleases([
+    { tag_name: 'v1.1.0-beta.1', html_url: notes('1.1.0-beta.1'), prerelease: true },
+    { tag_name: 'v1.0.1', html_url: notes('1.0.1'), prerelease: false },
+    { tag_name: 'v2.0.0', html_url: notes('2.0.0'), draft: true },
+    { tag_name: 'forge--v1.0.2-rc.1', html_url: 'http://evil.example/x', prerelease: true },
+    { tag_name: 'nightly', html_url: notes('nightly') },
+    null
+  ]);
+
+  assert.deepEqual(releases.map((r) => r.version), ['1.1.0-beta.1', '1.0.2-rc.1', '1.0.1']);
+  assert.equal(releases[1].url, null, 'only a github.com link is passed on');
+  assert.deepEqual(latestRelease(releases, '1.0.0'), { version: '1.0.1', url: notes('1.0.1'), prerelease: false }, 'a stable install hears only of stable releases');
+  assert.equal(latestRelease(releases, '1.0.0-rc.1').version, '1.1.0-beta.1', 'a prerelease install hears of every newer release');
+  assert.equal(parseReleases({ message: 'API rate limit exceeded' }), null);
 });
 
 test('the update command follows how forge was installed', () => {
@@ -96,6 +118,8 @@ test('a newer version is announced once, with the command, and GitHub is asked a
   assert.equal(first.code, 0);
   assert.match(first.out, /Directives: /, 'the context comes first, as always');
   assert.ok(first.out.includes(`UPDATE_AVAILABLE: forge 9.0.0 is out (installed ${pluginVersion()})`), first.out);
+  assert.ok(first.out.includes(`(what's new: ${notes('9.0.0')})`), 'the notice links the release notes');
+  assert.doesNotMatch(first.out, /99\.0\.0/, 'a draft is not announced');
   assert.ok(first.out.includes(`It runs \`${GIT_UPDATE}\``), first.out);
   assert.match(first.out, /Do not run it in this turn/);
   assert.equal(requests, 1);
@@ -116,7 +140,7 @@ test('a newer version is announced once, with the command, and GitHub is asked a
   assert.equal(requests, 2, 'asked again after a day');
 });
 
-test('no notice when the published version is the same or older', async () => {
+test('no notice when the latest release is the installed version or older', async () => {
   served.hang = false;
   for (const version of [pluginVersion(), '0.0.1']) {
     served.version = version;
@@ -130,6 +154,7 @@ test('no notice when the published version is the same or older', async () => {
 
 test('offline or slow GitHub never holds the session start: the context prints and the check gives up in about a second', async () => {
   served.hang = true;
+  requests = 0;
 
   const slow = await forge(['context'], { cache: 'hang' });
 
@@ -137,8 +162,10 @@ test('offline or slow GitHub never holds the session start: the context prints a
   assert.match(slow.out, /Directives: /);
   assert.doesNotMatch(slow.out, /UPDATE_AVAILABLE/);
   assert.ok(slow.ms < 4000, `gave up after ${slow.ms} ms (hook timeout is 5 s)`);
+  await forge(['context'], { cache: 'hang' });
+  assert.equal(requests, 1, 'offline costs one try a day, not one per session');
 
-  const down = await forge(['context'], { cache: 'down', env: { THREE_EZ_FORGE_UPDATE_URL: 'http://127.0.0.1:9/SKILL.md' } });
+  const down = await forge(['context'], { cache: 'down', env: { THREE_EZ_FORGE_UPDATE_URL: 'http://127.0.0.1:9/releases' } });
 
   assert.equal(down.code, 0);
   assert.doesNotMatch(down.out, /UPDATE_AVAILABLE/);
@@ -180,7 +207,7 @@ test('forge doctor asks now, and says when the check is off', async () => {
 
   const doctor = await forge(['doctor'], { cache: 'once' });
 
-  assert.ok(doctor.out.includes(`9.0.0 is out, update with: ${GIT_UPDATE}`), doctor.out);
+  assert.ok(doctor.out.includes(`9.0.0 is out (${notes('9.0.0')}), update with: ${GIT_UPDATE}`), doctor.out);
 
   const off = await forge(['doctor'], { cache: 'off', env: { THREE_EZ_FORGE_NO_UPDATE_CHECK: '1' } });
 

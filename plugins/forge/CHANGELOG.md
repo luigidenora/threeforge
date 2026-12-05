@@ -19,7 +19,7 @@ picture when nothing fits.
   description, into a glb with 3D Valley. It shows the price first (from 5 credits, $0.05) and spends only with
   `--confirm`. Construct runs only when you name it; forge never installs Python and never builds models from
   primitives.
-- **Update notice.** At most once a day forge reads the published version; when a newer one is out, the agent tells
+- **Update notice.** At most once a day forge reads the latest release; when a newer one is out, the agent tells
   you once, with the update command for your install. `forge doctor` checks now; `THREE_EZ_FORGE_NO_UPDATE_CHECK=1`
   turns it off.
 

@@ -66,8 +66,9 @@ Record what the agent stumbled on in forge itself: those are the release's bug l
 
 ## 5. Publishing
 
-`main` is the release channel: Claude Code and the skills CLI install from it and forge's update notice reads its
-SKILL.md, so pushing a new version to main publishes it. It moves only through `tools/ci/release.mjs`:
+`main` is the release channel: Claude Code and the skills CLI install from it, so pushing a new version to main
+publishes it; forge's update notice announces it once CI has written the GitHub release. Main moves only through
+`tools/ci/release.mjs`:
 
 1. On the release branch, write what changed under `## Unreleased` in `plugins/forge/CHANGELOG.md` (the release
    notes), then `npm run release -- bump <version>`: every version file, the README link and the changelog heading

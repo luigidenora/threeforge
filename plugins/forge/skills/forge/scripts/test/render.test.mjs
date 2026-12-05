@@ -23,7 +23,7 @@ const BUDGET = {
   role: 6000,
   context: 900, // `forge context` and the SessionStart hook, fresh project
   mcpTools: 2600, // tools/list JSON: names, descriptions, schemas
-  updateNotice: 420 // UPDATE_AVAILABLE, appended to the context once per new version
+  updateNotice: 500 // UPDATE_AVAILABLE with the release notes link, appended to the context once per new release
 };
 
 const bytes = (text) => Buffer.byteLength(text);
@@ -78,7 +78,7 @@ test('the MCP tool list is the three model tools, within budget', () => {
 });
 
 test('the update notice is short and says not to update in the same turn', () => {
-  const notice = updateDirective('0.1.0-alpha.2', '0.1.0-alpha.10', UPDATE_COMMANDS.claude);
+  const notice = updateDirective('0.1.0-alpha.2', '0.1.0-alpha.10', UPDATE_COMMANDS.claude, 'https://github.com/luigidenora/threeforge/releases/tag/v0.1.0-alpha.10');
 
   assert.ok(bytes(notice) <= BUDGET.updateNotice, `update notice: ${bytes(notice)} > ${BUDGET.updateNotice} B`);
   assert.match(notice, /Tell the user once/);

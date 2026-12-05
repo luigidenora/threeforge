@@ -248,9 +248,9 @@ async function doctor({ construct = false } = {}) {
 
   rows.push({
     off: ['info', `forge ${update.installed}: update check off (THREE_EZ_FORGE_NO_UPDATE_CHECK, CI or a test run)`],
-    unknown: ['warn', `forge ${update.installed}: could not reach GitHub to look for a newer version`],
-    current: ['ok', `forge ${update.installed}, the latest`],
-    newer: ['warn', `forge ${update.installed}: ${update.latest} is out, update with: ${update.command}`]
+    unknown: ['warn', `forge ${update.installed}: could not read the releases on GitHub to look for a newer one`],
+    current: ['ok', `forge ${update.installed}, the latest release`],
+    newer: ['warn', `forge ${update.installed}: ${update.latest} is out${update.url ? ` (${update.url})` : ''}, update with: ${update.command}`]
   }[update.state]);
   rows.push(['info', 'WebGPU in headless Chromium needs --enable-unsafe-webgpu and a GPU; without it the WebGL2 fallback runs. The fallback never certifies WebGPU.']);
 

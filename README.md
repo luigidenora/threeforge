@@ -23,7 +23,7 @@ Needs Node.js >= 22. Pick your agent:
 | **Codex** | `codex plugin marketplace add luigidenora/threeforge`<br>`codex plugin add forge@three-ez` | skill, models MCP |
 | **Any other agent** | `npx skills add luigidenora/threeforge` | the skill, with its own CLI |
 
-forge tells you when a newer version is out: at most once a day it reads the published version on GitHub (nothing about you or your project is sent) and, once per version, your agent mentions it with the command to run. It never updates itself. On Claude Code you can let the harness do it: `/plugin` → Marketplaces → three.ez → turn auto-update on (off by default for marketplaces outside Anthropic's). The commands: `claude plugin marketplace update three.ez && claude plugin update forge@three.ez` (then restart), `codex plugin marketplace upgrade three-ez && codex plugin add forge@three-ez`, or `npx skills update forge`. Turn the check off with `THREE_EZ_FORGE_NO_UPDATE_CHECK=1`.
+forge tells you when a newer version is out: at most once a day it reads the latest release on GitHub (nothing about you or your project is sent) and, once per version, your agent mentions it with the command to run. It never updates itself. On Claude Code you can let the harness do it: `/plugin` → Marketplaces → three.ez → turn auto-update on (off by default for marketplaces outside Anthropic's). The commands: `claude plugin marketplace update three.ez && claude plugin update forge@three.ez` (then restart), `codex plugin marketplace upgrade three-ez && codex plugin add forge@three-ez`, or `npx skills update forge`. Turn the check off with `THREE_EZ_FORGE_NO_UPDATE_CHECK=1`.
 
 ## Try it in 20 minutes
 

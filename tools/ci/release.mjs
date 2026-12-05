@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Releases of forge. `main` is the release channel: Claude Code and the skills CLI install from it, and the update
-// check reads its SKILL.md, so a version on main reaches users as soon as main is pushed. The gate therefore runs
-// here, before main moves; the tag and the GitHub release made by CI afterwards are the record.
+// Releases of forge. `main` is the release channel: Claude Code and the skills CLI install from it, so a version on
+// main reaches users as soon as main is pushed. The gate therefore runs here, before main moves. CI then tags it and
+// writes the GitHub release, and forge's update notice announces only releases, so nobody is told before CI passed.
 //
 //   npm run release -- bump <version>   on the release branch: CHANGELOG "## Unreleased" becomes the version, every
 //                                       version file follows, one commit "Release forge <version>". Then run QA on
