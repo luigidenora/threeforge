@@ -31,6 +31,8 @@
 
 The skill folder alone is complete: without hooks or sub-agents it tells the agent what to run instead (`forge context`, `forge check`, the role files in `reference/roles/`), and without the models MCP the `forge model` commands do the same. The models MCP for any other MCP client: `{ "command": "node", "args": ["<skill folder>/scripts/mcp/models-server.mjs"] }`. Try it for one session from a checkout: `claude --plugin-dir /path/to/threeforge/plugins/forge`.
 
+Updates: at the session start, at most once a day, forge reads the version published on GitHub and, once per version, the agent tells you the update command for your install (for a git checkout, `git -C <checkout> pull --ff-only`; it never runs it); `forge doctor` checks now; `THREE_EZ_FORGE_NO_UPDATE_CHECK=1` turns it off (it is off on CI and in tests).
+
 Requires Node.js >= 22 and npm. The lab and the bake toolchain install their pinned dependencies once into `~/.cache/three.ez/forge/` (network needed once). Nothing else: Python 3.10+ and git only if you ask for Construct by name.
 
 ## Use

@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
+import { UPDATE_COMMANDS, updateDirective } from '../lib/update.mjs';
 
 const SKILL = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const CLI = join(SKILL, 'scripts', 'cli.mjs');
@@ -21,7 +22,8 @@ const BUDGET = {
   referenceOverrides: { 'models.md': 10800, 'new.md': 7800 },
   role: 6000,
   context: 900, // `forge context` and the SessionStart hook, fresh project
-  mcpTools: 2600 // tools/list JSON: names, descriptions, schemas
+  mcpTools: 2600, // tools/list JSON: names, descriptions, schemas
+  updateNotice: 420 // UPDATE_AVAILABLE, appended to the context once per new version
 };
 
 const bytes = (text) => Buffer.byteLength(text);
@@ -73,4 +75,12 @@ test('the MCP tool list is the three model tools, within budget', () => {
 
   assert.deepEqual(tools.map((t) => t.name).sort(), ['models_fetch', 'models_search', 'models_setup']);
   assert.ok(bytes(JSON.stringify(tools)) <= BUDGET.mcpTools, `tools/list: ${bytes(JSON.stringify(tools))} > ${BUDGET.mcpTools} B`);
+});
+
+test('the update notice is short and says not to update in the same turn', () => {
+  const notice = updateDirective('0.1.0-alpha.2', '0.1.0-alpha.10', UPDATE_COMMANDS.claude);
+
+  assert.ok(bytes(notice) <= BUDGET.updateNotice, `update notice: ${bytes(notice)} > ${BUDGET.updateNotice} B`);
+  assert.match(notice, /Tell the user once/);
+  assert.match(notice, /Do not run it in this turn/);
 });

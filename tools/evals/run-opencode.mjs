@@ -169,7 +169,8 @@ async function runCase(theCase, skillDir, arm, index, sha) {
   mkdirSync(workDir, { recursive: true });
   mkdirSync(home, { recursive: true });
 
-  const env = { HOME: home, THREE_EZ_FORGE_CONFIG_DIR: join(home, '.config', 'three.ez', 'forge') };
+  // No update notice: a run on an older commit would see one the reference run did not, and the pair would differ.
+  const env = { HOME: home, THREE_EZ_FORGE_CONFIG_DIR: join(home, '.config', 'three.ez', 'forge'), THREE_EZ_FORGE_NO_UPDATE_CHECK: '1' };
 
   // A decision case starts from a frozen state: fixture/work is the project, fixture/home the user's config.
   if (theCase.fixture !== null) {

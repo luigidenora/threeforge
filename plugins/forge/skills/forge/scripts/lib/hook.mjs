@@ -6,6 +6,7 @@ import { detectSource, formatFindings, projectHasPrepare, SKIPPED_DIRS, SOURCE_E
 import { findProjectRoot } from './paths.mjs';
 import { contextText } from './context.mjs';
 import { markDirty, readState, writeState } from './state.mjs';
+import { updateNotice } from './update.mjs';
 
 const MAX_REPORTED = 8;
 
@@ -22,7 +23,7 @@ function emit(object) {
 }
 
 /** Entry point for every hook event; silent outside forge projects. */
-export function runHook() {
+export async function runHook() {
   const input = readStdin();
   const event = input.hook_event_name ?? process.env.THREE_EZ_FORGE_HOOK_EVENT ?? '';
 
@@ -38,11 +39,15 @@ export function runHook() {
   }
 }
 
-function onSessionStart(input) {
+async function onSessionStart(input) {
   const root = findProjectRoot(input.cwd ?? process.cwd());
 
   if (root === null) return;
   process.stdout.write(`${contextText(root, { compact: true })}\n`);
+
+  const notice = await updateNotice();
+
+  if (notice !== null) process.stdout.write(`${notice}\n`);
 }
 
 /**

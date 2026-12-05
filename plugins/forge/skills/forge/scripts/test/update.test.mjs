@@ -1,0 +1,189 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { after, before, test } from 'node:test';
+import { compareVersions, installKind, UPDATE_COMMANDS, updateCheckOff, updateCommand } from '../lib/update.mjs';
+import { pluginVersion, SKILL_DIR } from '../lib/paths.mjs';
+
+const CLI = join(dirname(fileURLToPath(import.meta.url)), '..', 'cli.mjs');
+const REPO = resolve(SKILL_DIR, '..', '..', '..', '..');
+const GIT_UPDATE = `git -C "${REPO}" pull --ff-only`;
+const sandbox = mkdtempSync(join(process.env.THREE_EZ_FORGE_TEST_TMP ?? tmpdir(), 'forge-update-test-'));
+const served = { version: '9.0.0', hang: false };
+let requests = 0;
+let server;
+let base;
+
+before(async () => {
+  server = createServer((req, res) => {
+    requests++;
+    if (served.hang) return; // never answers: the check must give up on its own
+    res.writeHead(200, { 'Content-Type': 'text/markdown' });
+    res.end(`---\nname: forge\nversion: ${served.version}\n---\n# forge\n`);
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  base = `http://127.0.0.1:${server.address().port}/SKILL.md`;
+});
+
+after(() => server.closeAllConnections?.() ?? server.close());
+
+function forge(args, { cache = 'cache', input, env = {} } = {}) {
+  return new Promise((done) => {
+    const started = Date.now();
+    const child = spawn(process.execPath, [CLI, ...args], {
+      cwd: sandbox,
+      env: { ...process.env, THREE_EZ_FORGE_CONFIG_DIR: join(sandbox, 'config'), THREE_EZ_FORGE_CACHE_DIR: join(sandbox, cache), THREE_EZ_FORGE_UPDATE_URL: base, ...env }
+    });
+    let out = '';
+
+    child.stdout.on('data', (d) => (out += d));
+    child.stdin.end(input ?? '');
+    child.on('close', (code) => done({ code, out, ms: Date.now() - started }));
+  });
+}
+
+test('versions compare by semver precedence, prereleases included', () => {
+  const ordered = ['0.1.0-alpha.2', '0.1.0-alpha.10', '0.1.0-beta.1', '0.1.0', '0.1.1', '1.0.0'];
+
+  for (let i = 0; i < ordered.length - 1; i++) {
+    assert.equal(compareVersions(ordered[i], ordered[i + 1]), -1, `${ordered[i]} < ${ordered[i + 1]}`);
+    assert.equal(compareVersions(ordered[i + 1], ordered[i]), 1, `${ordered[i + 1]} > ${ordered[i]}`);
+  }
+  assert.equal(compareVersions('0.1.0-alpha.2', '0.1.0-alpha.2'), 0);
+  assert.equal(compareVersions('0.1.0-alpha', '0.1.0-alpha.1'), -1);
+  assert.equal(compareVersions('garbage', '0.1.0'), 0, 'an unreadable version never claims an update');
+});
+
+test('the update command follows how forge was installed', () => {
+  assert.equal(installKind('/home/u/.claude/plugins/cache/three.ez/forge/0.1.0/skills/forge', {}), 'claude');
+  assert.equal(installKind('/opt/cfg/plugins/forge/skills/forge', { CLAUDE_PLUGIN_ROOT: '/opt/cfg/plugins/forge' }), 'claude');
+  assert.equal(installKind('/home/u/.codex/plugins/cache/three-ez/forge/skills/forge', {}), 'codex');
+  assert.equal(installKind('/home/u/project/.agents/skills/forge', {}), 'skills');
+  assert.equal(installKind(SKILL_DIR, {}), 'git', 'this checkout');
+  assert.equal(updateCommand(SKILL_DIR, {}), GIT_UPDATE, 'a checkout is named by path: the agent stands in the user\'s project, not here');
+  assert.equal(installKind(SKILL_DIR, { CLAUDE_PLUGIN_ROOT: resolve(SKILL_DIR, '..', '..') }), 'claude', 'a plugin loaded from a clone is still the harness\'s');
+  assert.match(UPDATE_COMMANDS.claude, /claude plugin update forge@three\.ez/, 'refreshing the marketplace alone does not update the plugin');
+});
+
+test('the check stays off when the user, CI or a test run says so; only an explicit URL turns it on', () => {
+  assert.equal(updateCheckOff({}), false);
+  assert.equal(updateCheckOff({ CI: 'true' }), true);
+  assert.equal(updateCheckOff({ NODE_TEST_CONTEXT: 'child-v8' }), true);
+  assert.equal(updateCheckOff({ NODE_TEST_CONTEXT: 'child-v8', THREE_EZ_FORGE_UPDATE_URL: 'http://x' }), false);
+  assert.equal(updateCheckOff({ THREE_EZ_FORGE_NO_UPDATE_CHECK: '1', THREE_EZ_FORGE_UPDATE_URL: 'http://x' }), true, 'the user\'s no wins');
+});
+
+test('the published version is what every update command delivers: SKILL.md, plugin.json and the marketplace agree', () => {
+  const plugin = JSON.parse(readFileSync(join(SKILL_DIR, '..', '..', '.claude-plugin', 'plugin.json'), 'utf8'));
+  const market = JSON.parse(readFileSync(join(REPO, '.claude-plugin', 'marketplace.json'), 'utf8')).plugins.find((p) => p.name === 'forge');
+
+  assert.equal(plugin.version, pluginVersion());
+  assert.equal(market.version ?? plugin.version, pluginVersion());
+});
+
+test('a newer version is announced once, with the command, and GitHub is asked at most once a day', async () => {
+  served.version = '9.0.0';
+  served.hang = false;
+  requests = 0;
+
+  const first = await forge(['context'], { cache: 'once' });
+
+  assert.equal(first.code, 0);
+  assert.match(first.out, /Directives: /, 'the context comes first, as always');
+  assert.ok(first.out.includes(`UPDATE_AVAILABLE: forge 9.0.0 is out (installed ${pluginVersion()})`), first.out);
+  assert.ok(first.out.includes(`It runs \`${GIT_UPDATE}\``), first.out);
+  assert.match(first.out, /Do not run it in this turn/);
+  assert.equal(requests, 1);
+
+  const second = await forge(['context'], { cache: 'once' });
+
+  assert.doesNotMatch(second.out, /UPDATE_AVAILABLE/, 'once per version');
+  assert.equal(requests, 1, 'the answer is cached for a day');
+
+  const file = join(sandbox, 'once', 'update-check.json');
+  const cache = JSON.parse(readFileSync(file, 'utf8'));
+
+  writeFileSync(file, JSON.stringify({ ...cache, lastCheck: Date.now() - 25 * 3600 * 1000, notifiedAt: Date.now() - 8 * 24 * 3600 * 1000 }));
+
+  const week = await forge(['context'], { cache: 'once' });
+
+  assert.match(week.out, /UPDATE_AVAILABLE: forge 9\.0\.0/, 'announced again after a week');
+  assert.equal(requests, 2, 'asked again after a day');
+});
+
+test('no notice when the published version is the same or older', async () => {
+  served.hang = false;
+  for (const version of [pluginVersion(), '0.0.1']) {
+    served.version = version;
+
+    const run = await forge(['context'], { cache: `same-${version}` });
+
+    assert.equal(run.code, 0);
+    assert.doesNotMatch(run.out, /UPDATE_AVAILABLE/, version);
+  }
+});
+
+test('offline or slow GitHub never holds the session start: the context prints and the check gives up in about a second', async () => {
+  served.hang = true;
+
+  const slow = await forge(['context'], { cache: 'hang' });
+
+  assert.equal(slow.code, 0);
+  assert.match(slow.out, /Directives: /);
+  assert.doesNotMatch(slow.out, /UPDATE_AVAILABLE/);
+  assert.ok(slow.ms < 4000, `gave up after ${slow.ms} ms (hook timeout is 5 s)`);
+
+  const down = await forge(['context'], { cache: 'down', env: { THREE_EZ_FORGE_UPDATE_URL: 'http://127.0.0.1:9/SKILL.md' } });
+
+  assert.equal(down.code, 0);
+  assert.doesNotMatch(down.out, /UPDATE_AVAILABLE/);
+  served.hang = false;
+  served.version = '9.0.0';
+
+  const quick = await forge(['context'], { cache: 'quick' });
+
+  assert.match(quick.out, /UPDATE_AVAILABLE/);
+  assert.ok(quick.ms < 2500, `a prompt answer must not keep the process alive: ${quick.ms} ms`);
+});
+
+test('the SessionStart hook carries the notice; edits and stops never ask GitHub', async () => {
+  served.hang = false;
+  served.version = '9.0.0';
+
+  const project = join(sandbox, 'project');
+
+  mkdirSync(project, { recursive: true });
+  await forge(['init', '--dir', project, '--answers', '{"copies":500}'], { cache: 'hook' });
+  requests = 0;
+
+  for (const event of ['PostToolUse', 'Stop']) await forge(['hook'], { cache: 'hook', input: JSON.stringify({ hook_event_name: event, cwd: project, tool_input: { file_path: join(project, 'src/main.ts') } }) });
+  assert.equal(requests, 0);
+
+  const start = await forge(['hook'], { cache: 'hook', input: JSON.stringify({ hook_event_name: 'SessionStart', cwd: project }) });
+
+  assert.match(start.out, /Directives: [\s\S]*UPDATE_AVAILABLE: forge 9\.0\.0/);
+  assert.equal(requests, 1);
+
+  const outside = await forge(['hook'], { cache: 'hook-outside', input: JSON.stringify({ hook_event_name: 'SessionStart', cwd: sandbox }) });
+
+  assert.equal(outside.out, '', 'silent outside forge projects, update or not');
+});
+
+test('forge doctor asks now, and says when the check is off', async () => {
+  served.hang = false;
+  served.version = '9.0.0';
+
+  const doctor = await forge(['doctor'], { cache: 'once' });
+
+  assert.ok(doctor.out.includes(`9.0.0 is out, update with: ${GIT_UPDATE}`), doctor.out);
+
+  const off = await forge(['doctor'], { cache: 'off', env: { THREE_EZ_FORGE_NO_UPDATE_CHECK: '1' } });
+
+  assert.match(off.out, /update check off/);
+  assert.equal(existsSync(join(sandbox, 'off', 'update-check.json')), false, 'nothing asked, nothing written');
+});
+

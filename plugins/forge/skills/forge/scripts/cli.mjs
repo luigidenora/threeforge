@@ -19,6 +19,7 @@ import { findProjectRoot, loadCatalog, pluginVersion } from './lib/paths.mjs';
 import { LEVELS, readUserProfile, writeUserProfile } from './lib/profile.mjs';
 import { scaffold } from './lib/scaffold.mjs';
 import { markReviewed } from './lib/state.mjs';
+import { updateNotice, updateStatus } from './lib/update.mjs';
 
 const HELP = `forge ${pluginVersion()} (three.ez AI plugins)
 
@@ -217,7 +218,7 @@ function readSecret(prompt) {
  * Construct (and the Python it needs) is only for users who ask to create models: its rows show only with --construct
  * or in a project that already has Construct scenes, so no agent goes installing Python for anything else.
  */
-function doctor({ construct = false } = {}) {
+async function doctor({ construct = false } = {}) {
   const rows = [];
   const major = Number(process.versions.node.split('.')[0]);
 
@@ -243,6 +244,14 @@ function doctor({ construct = false } = {}) {
     rows.push([git.status === 0 ? 'ok' : 'warn', git.status === 0 ? git.stdout.trim() : 'no git: needed once to fetch Construct']);
     rows.push([status.installed ? 'ok' : 'info', status.installed ? `construct ${status.override ? 'override' : CONSTRUCT.tag}: ${status.skillDir}` : `construct ${CONSTRUCT.tag}: fetched on first use (forge construct --where)`]);
   }
+  const update = await updateStatus({ force: true });
+
+  rows.push({
+    off: ['info', `forge ${update.installed}: update check off (THREE_EZ_FORGE_NO_UPDATE_CHECK, CI or a test run)`],
+    unknown: ['warn', `forge ${update.installed}: could not reach GitHub to look for a newer version`],
+    current: ['ok', `forge ${update.installed}, the latest`],
+    newer: ['warn', `forge ${update.installed}: ${update.latest} is out, update with: ${update.command}`]
+  }[update.state]);
   rows.push(['info', 'WebGPU in headless Chromium needs --enable-unsafe-webgpu and a GPU; without it the WebGL2 fallback runs. The fallback never certifies WebGPU.']);
 
   for (const [status, message] of rows) console.log(`${status.padEnd(4)} ${message}`);
@@ -259,10 +268,20 @@ async function main() {
       console.log(HELP);
 
       return;
-    case 'context':
-      console.log(flags.json === true ? JSON.stringify(signals(), null, 2) : contextText());
+    case 'context': {
+      if (flags.json === true) {
+        console.log(JSON.stringify(signals(), null, 2));
+
+        return;
+      }
+      console.log(contextText());
+
+      const notice = await updateNotice();
+
+      if (notice !== null) console.log(notice);
 
       return;
+    }
     case 'level':
       if (positional[0] === undefined) console.log(readUserProfile().level ?? 'unset');
       else console.log(`level: ${writeUserProfile({ level: positional[0] }).level}`);
@@ -593,11 +612,11 @@ async function main() {
 
       return;
     case 'doctor':
-      doctor({ construct: flags.construct === true });
+      await doctor({ construct: flags.construct === true });
 
       return;
     case 'hook':
-      runHook();
+      await runHook();
 
       return;
     default:

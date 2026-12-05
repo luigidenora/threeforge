@@ -130,7 +130,8 @@ for (const { sha, dir, date } of arms) {
   mkdirSync(out, { recursive: true });
   log(`claude ${evalArgs.slice(0, 3).join(' ')} … (${sha.slice(0, 10)})`);
 
-  const ran = spawnSync('claude', evalArgs, { encoding: 'utf8', stdio: ['ignore', 'inherit', 'pipe'] });
+  // No update notice in the sessions: a run on an older commit would see one the reference run did not.
+  const ran = spawnSync('claude', evalArgs, { encoding: 'utf8', stdio: ['ignore', 'inherit', 'pipe'], env: { ...process.env, THREE_EZ_FORGE_NO_UPDATE_CHECK: '1' } });
 
   writeFileSync(join(out, 'stderr.log'), ran.stderr ?? '');
 
