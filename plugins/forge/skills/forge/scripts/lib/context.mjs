@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { decisionById, optionById, text } from '../../catalog/engine.mjs';
+import { artLine } from './art.mjs';
 import { modelStatus } from './bake.mjs';
 import { evaluate } from './blueprint.mjs';
 import { findProjectRoot, loadCatalog, pluginVersion } from './paths.mjs';
@@ -61,6 +62,7 @@ export function signals(start = process.cwd()) {
     dirty: state.dirty,
     lab: labInfo(root),
     automation: evaluation.blueprint.automation,
+    art: evaluation.blueprint.art ?? null,
     models: { total: models.length, stale: unbaked.map((m) => m.id), invalid: models.filter((m) => m.state === 'invalid').map((m) => `${m.id}: ${m.error}`) }
   };
 
@@ -100,6 +102,7 @@ export function contextText(start = process.cwd(), { compact = false } = {}) {
   }
 
   if (p.conflicts.length > 0) lines.push(`Conflicts: ${p.conflicts.join(' ')}`);
+  if (artLine(p.art) !== null) lines.push(artLine(p.art));
   if (p.models.total > 0) lines.push(`Models: ${p.models.total}${p.models.stale.length > 0 ? `, not baked or stale: ${p.models.stale.join(', ')} (run forge bake: it bakes only these)` : ', all baked'}`);
   for (const problem of p.models.invalid) lines.push(`Model problem: ${problem}`);
   if (p.dirty.length > 0) lines.push(`Waiting for review: ${p.dirty.length} file(s).`);

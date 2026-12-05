@@ -26,6 +26,7 @@ export function writeBlueprint(dir, blueprint) {
     name: blueprint.name,
     plugin: blueprint.plugin,
     profile: blueprint.profile,
+    ...(blueprint.art ? { art: blueprint.art } : {}),
     decisions: blueprint.decisions,
     automation: blueprint.automation,
     scaffold: blueprint.scaffold ?? null
@@ -65,6 +66,7 @@ export function initBlueprint(dir, { answers = {}, name, level } = {}) {
     name: sanitizeName(name ?? existing?.name ?? basename(resolve(dir))),
     plugin: pluginVersion(),
     profile,
+    art: existing?.art ?? null,
     decisions: existing?.decisions ?? {},
     automation,
     scaffold: existing?.scaffold ?? null

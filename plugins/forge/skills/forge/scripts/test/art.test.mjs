@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { test } from 'node:test';
+import { formatSearch } from '../lib/sources/registry.mjs';
+
+const CLI = join(dirname(fileURLToPath(import.meta.url)), '..', 'cli.mjs');
+const sandbox = mkdtempSync(join(process.env.THREE_EZ_FORGE_TEST_TMP ?? tmpdir(), 'forge-art-test-'));
+const env = { ...process.env, THREE_EZ_FORGE_CONFIG_DIR: join(sandbox, 'config'), THREE_EZ_FORGE_CACHE_DIR: join(sandbox, 'cache') };
+
+function run(args, cwd) {
+  const result = spawnSync(process.execPath, [CLI, ...args], { cwd, env, encoding: 'utf8' });
+
+  return { code: result.status, out: result.stdout, err: result.stderr };
+}
+
+function project(name) {
+  const dir = join(sandbox, name);
+
+  mkdirSync(dir, { recursive: true });
+  assert.equal(run(['init', '--dir', dir, '--answers', '{"copies":500,"worldScale":"room","trianglesPerObject":2000}'], dir).code, 0);
+
+  return dir;
+}
+
+test('art direction: style, notes and reference images live in the project, committed', () => {
+  const dir = project('look');
+  const blueprint = () => JSON.parse(readFileSync(join(dir, 'forge.json'), 'utf8'));
+
+  assert.match(run(['art'], dir).out, /No art direction yet/);
+  assert.equal(blueprint().art, undefined, 'a project without art direction keeps forge.json as it was');
+
+  const set = run(['art', '--style', 'lowpoly', '--notes', 'warm dusk palette, chunky shapes'], dir);
+
+  assert.equal(set.code, 0, set.err);
+  assert.match(set.out, /Art: lowpoly · 0 reference\(s\) · warm dusk palette/);
+
+  const outside = join(sandbox, 'Mood Board.PNG');
+
+  writeFileSync(outside, 'png');
+  writeFileSync(join(sandbox, 'storyboard.pdf'), 'pdf');
+  mkdirSync(join(sandbox, 'other'), { recursive: true });
+  writeFileSync(join(sandbox, 'other', 'Mood Board.png'), 'another');
+
+  const added = run(['art', 'add', outside, join(sandbox, 'storyboard.pdf'), join(sandbox, 'other', 'Mood Board.png')], dir);
+
+  assert.equal(added.code, 0, added.err);
+  assert.deepEqual(blueprint().art.references, ['art/references/mood-board.png', 'art/references/storyboard.pdf', 'art/references/mood-board-2.png'], 'safe names, never overwriting another reference');
+  assert.equal(readFileSync(join(dir, 'art/references/mood-board-2.png'), 'utf8'), 'another');
+  assert.equal(run(['art', 'add', outside], dir).code, 0);
+  assert.equal(blueprint().art.references.length, 4, 'a second copy of a file is a new reference');
+  assert.equal(blueprint().art.style, 'lowpoly', 'adding references keeps the style');
+
+  writeFileSync(join(sandbox, 'notes.txt'), 'x');
+  assert.match(run(['art', 'add', join(sandbox, 'notes.txt')], dir).err, /a reference is an image or a PDF/);
+  assert.match(run(['art', '--style', 'baroque'], dir).err, /"style" must be one of lowpoly, stylized, realistic, voxel/);
+
+  assert.match(run(['context'], dir).out, /Art: lowpoly · 4 reference\(s\) in art\/references\//, 'every session sees the look');
+  assert.equal(run(['init', '--dir', dir], dir).code, 0);
+  assert.equal(blueprint().art.style, 'lowpoly', 'forge init keeps the art direction');
+  assert.ok(existsSync(join(dir, 'art/references/storyboard.pdf')));
+});
+
+test('art direction outside a project, and the search reminder when a project has none', () => {
+  const lonely = join(sandbox, 'lonely');
+
+  mkdirSync(lonely, { recursive: true });
+  assert.match(run(['art'], lonely).err, /run forge init first/);
+
+  const result = { query: 'pine', style: null, artMissing: true, maxTriangles: 4000, maxSource: 240000, licenses: ['CC0-1.0'], rows: [], more: 0, tooHeavy: 0, wrongLicense: 0, notes: [], searched: ['polyhaven'] };
+
+  assert.match(formatSearch(result), /No art direction in this project yet: ask the user \(the designer or art director first\) for references, a storyboard, drawings/);
+  assert.doesNotMatch(formatSearch({ ...result, artMissing: false }), /No art direction/);
+});

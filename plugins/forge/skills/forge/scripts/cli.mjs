@@ -7,6 +7,7 @@ import { acceptRecommendations, evaluate, initBlueprint, readBlueprint, recordDe
 import { contextText, signals } from './lib/context.mjs';
 import { detectPaths, formatFindings } from './lib/detect.mjs';
 import { runHook, trackEdit } from './lib/hook.mjs';
+import { addReferences, artLine, readArt, setArt } from './lib/art.mjs';
 import { bake, formatBake } from './lib/bake.mjs';
 import { CONSTRUCT, constructStatus, ensureConstruct, findPython, runConstruct } from './lib/construct.mjs';
 import { connectMcp } from './lib/sources/mcp-client.mjs';
@@ -24,6 +25,9 @@ Usage: forge <command> [options]
 
   context [--json]                     Session context and directives
   level [guided|fluent|expert]         Read or set the user level (stored once per user)
+  art [--style lowpoly|stylized|realistic|voxel] [--notes text] [add <image...>]
+                                       The project's art direction in forge.json: style, notes, and
+                                       reference images copied to art/references/ (committed)
   lang [it|en]                         Read or set the language for lab and lessons
   init [--dir d] [--name n] [--answers json|@file] [--set key=value ...] [--accept]
                                        Create or update forge.json from profile answers
@@ -259,6 +263,22 @@ async function main() {
       else console.log(`level: ${writeUserProfile({ level: positional[0] }).level}`);
 
       return;
+    case 'art': {
+      const root = findProjectRoot();
+
+      if (root === null) throw new Error('No forge.json in this directory tree: run forge init first.');
+      if (positional[0] === 'add') {
+        if (positional.length < 2) throw new Error('Usage: forge art add <image...>');
+        addReferences(root, positional.slice(1).map((f) => resolve(f)));
+      }
+      if (typeof flags.style === 'string' || typeof flags.notes === 'string') setArt(root, { style: flags.style, notes: flags.notes });
+
+      const art = readArt(root);
+
+      console.log(art === null ? 'No art direction yet: forge art --style <lowpoly|stylized|realistic|voxel> [--notes "..."], forge art add <images...>' : [artLine(art), ...art.references.map((r) => `  ${r}`)].join('\n'));
+
+      return;
+    }
     case 'lang':
       if (positional[0] === undefined) console.log(readUserProfile().lang ?? 'unset');
       else console.log(`lang: ${writeUserProfile({ lang: positional[0] }).lang}`);
@@ -370,7 +390,8 @@ async function main() {
           maxTriangles: cap,
           limit: typeof flags.limit === 'string' ? Number(flags.limit) : 12,
           only: typeof flags.source === 'string' ? flags.source.split(',') : null,
-          style: typeof flags.style === 'string' ? flags.style : null
+          style: typeof flags.style === 'string' ? flags.style : (readArt(findProjectRoot())?.style ?? null),
+          artMissing: findProjectRoot() !== null && readArt(findProjectRoot()) === null
         });
 
         console.log(flags.json === true ? JSON.stringify(result, null, 2) : formatSearch(result));

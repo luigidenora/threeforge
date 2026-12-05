@@ -15,6 +15,22 @@ feature"; the rest is still to come.
   assets), not generic business apps.
 - **Same in every harness** (Claude Code, Codex, Copilot, OpenCode): it lives in the skill and the CLI, hooks optional.
 
+## Art direction (every mode, decided 5 Dec 2026)
+
+forge asks for the look before any model, the designer or art director first: reference images, moodboard,
+storyboard, drawings or concept art, a style word (lowpoly, stylized, realistic, voxel) and notes (palette, mood).
+They are project data, committed: `forge.json` `art` and `art/references/` (`forge art`). Model search filters and
+ranks by the style; generation starts from the references. In production the artist role reviews models against them.
+
+## Models: library first, then generation, never primitives (decided 5 Dec 2026)
+
+1. Libraries, ranked together and filtered by the project style, each candidate shown with its preview.
+2. Nothing fits: generate. First an image (the user's reference or drawing, the host's image tool such as Codex
+   `$imagegen`, or a provider's text-to-image), shown and approved; then image-to-3D through a provider (default
+   3D Valley: one key for library and generation, a free daily TRELLIS.2 tier), with the cost asked before any spend;
+   the result is baked like any source.glb. No Python.
+3. Construct only when the user names it. Never a model assembled from primitives.
+
 ## Precedence
 
 1. local override `forge/.local/` (gitignored), 2. the user's role/preferences for this projectId, 3. profile

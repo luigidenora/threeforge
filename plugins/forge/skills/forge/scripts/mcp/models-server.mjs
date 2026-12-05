@@ -8,6 +8,7 @@ import { dirname, join, resolve } from 'node:path';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
+import { readArt } from '../lib/art.mjs';
 import { isRemoteSession, openBrowser, startKeyPage } from '../lib/sources/key-page.mjs';
 import { configDir, findProjectRoot, pluginVersion } from '../lib/paths.mjs';
 import { chooseSources, fetchModel, formatSearch, listSources, saveSettings, searchModels, waitingForKey, DEFAULT_CAP, STYLES } from '../lib/sources/registry.mjs';
@@ -181,7 +182,9 @@ const TOOLS = [
       }
 
       const cap = Number.isInteger(args.max_triangles) ? args.max_triangles : DEFAULT_CAP[args.use ?? 'instanced'];
-      const result = await searchModels(args.query, { category: args.category ?? null, maxTriangles: cap, limit: args.limit ?? 12, only, style: args.style ?? null });
+      const root = findProjectRoot(process.cwd());
+      const art = readArt(root);
+      const result = await searchModels(args.query, { category: args.category ?? null, maxTriangles: cap, limit: args.limit ?? 12, only, style: args.style ?? art?.style ?? null, artMissing: root !== null && art === null });
 
       return text([...notes, formatSearch(result)].join('\n'), { rows: result.rows, notes: result.notes, maxTriangles: cap });
     }

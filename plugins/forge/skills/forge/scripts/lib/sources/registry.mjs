@@ -216,7 +216,7 @@ function relevance(row, words, style, sourceStyles) {
  * Searches every enabled source at once and returns the best `limit` rows across all of them, best first, with no
  * source taking more than a third of the list while others have matches: few rows, so few tokens, and a varied pick.
  */
-export async function searchModels(query, { category = null, maxTriangles = DEFAULT_CAP.instanced, limit = 12, only = null, style = null } = {}) {
+export async function searchModels(query, { category = null, maxTriangles = DEFAULT_CAP.instanced, limit = 12, only = null, style = null, artMissing = false } = {}) {
   const { config, rows: sources } = await listSources();
   const enabled = sources.filter((s) => s.state === 'enabled' && (only === null || only.includes(s.id)));
   const maxSource = maxTriangles * SOURCE_FACTOR;
@@ -274,7 +274,7 @@ export async function searchModels(query, { category = null, maxTriangles = DEFA
 
   for (const s of sources) if (s.state !== 'enabled' && s.state !== 'disabled' && (only === null || only.includes(s.id))) notes.push(`${s.name}: ${s.state}${s.note ? ` (${s.note})` : ''}`);
 
-  return { query, style: wanted, maxTriangles, maxSource, licenses: config.licenses, rows, more: found.length - rows.length, tooHeavy, wrongLicense, notes, searched: enabled.map((s) => s.id) };
+  return { query, style: wanted, artMissing, maxTriangles, maxSource, licenses: config.licenses, rows, more: found.length - rows.length, tooHeavy, wrongLicense, notes, searched: enabled.map((s) => s.id) };
 }
 
 function safeRelative(path) {
@@ -427,6 +427,7 @@ export function formatSearch(result) {
   if (result.tooHeavy > 0) lines.push(`${result.tooHeavy} heavier match(es) hidden (over ${result.maxSource.toLocaleString('en')} source triangles: raise --max-triangles).`);
   if (result.wrongLicense > 0) lines.push(`${result.wrongLicense} match(es) hidden for their license.`);
   for (const note of result.notes) lines.push(`note: ${note}`);
+  if (result.artMissing) lines.push('', 'No art direction in this project yet: ask the user (the designer or art director first) for references, a storyboard, drawings or a style word, store them with forge art, then search again in that style.');
   if (result.rows.length > 0) lines.push('', 'Show the user each candidate you propose with its preview image and page link, never the names alone.', 'Fetch one: forge model fetch <provider:id> [--as <id>] [--use instanced|static] [--max-triangles n], then forge bake');
 
   return lines.join('\n');

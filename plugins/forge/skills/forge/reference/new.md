@@ -66,7 +66,11 @@ AskUserQuestion takes at most 4 questions with 4 options each; "Other" is always
 
 Write the answers: `forge init --dir <dir> --name <name> --answers '<json>'`. Its output lists every recommendation with the deciding rule.
 
-## 4. Confirm the decisions
+## 4. Art direction
+
+When the app has models, ask for the look before any search: reference images, a moodboard, a storyboard, drawings or concept art, and a style word (lowpoly, stylized, realistic, voxel). Ask the designer or art director first. Store them with `forge art add <files>` and `forge art --style <s> --notes "<palette, mood>"`: search and generation follow them.
+
+## 5. Confirm the decisions
 
 Present the recommendations as a short table at the user's level. Then:
 
@@ -75,7 +79,7 @@ Present the recommendations as a short table at the user's level. Then:
 - The user overrides: `forge decide <decision> <option> --source user --note "<their reason in their words>"`. A choice that differs from the recommendation always gets a note: ask for the reason in one short question if they did not give one. The ADR will show both.
 - Interview answers that directly state a choice ("we must use Rapier") are decisions with source `interview`.
 
-## 5. Scaffold
+## 6. Scaffold
 
 Follow [scaffold.md](scaffold.md). After it: `npm install`, `npm run check`, and `npm run test:browser` when a browser is available (`forge doctor`). Report results honestly, including which backend the browser test ran on.
 
