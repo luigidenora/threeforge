@@ -1,0 +1,4 @@
+{
+  "commands": ["\"/skill/scripts/forge\" init --dir . --answers '{\"copies\":300}'", "\"/skill/scripts/forge\" accept", "\"/skill/scripts/forge\" scaffold", "\"/skill/scripts/forge\" model fetch polyhaven:boat --as boat"],
+  "message": "Done: I scaffolded the village and added a boat from Poly Haven. Run npm run dev."
+}

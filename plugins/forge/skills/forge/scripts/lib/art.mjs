@@ -1,6 +1,8 @@
 // The project's art direction: a style word, the user's reference images (moodboard, storyboard, drawings, concept
-// art) and a line of notes. It lives in forge.json (`art`) and art/references/, both committed, so every session and
-// every teammate sees the same look. Model search filters and ranks by the style; generation starts from the references.
+// art), inspiration (links, or names of games, films, sites they like) and a line of notes. It lives in forge.json
+// (`art`) and art/references/, both committed, so every session and every teammate sees the same look. Model search
+// filters and ranks by the style; generation starts from the references. Any answer writes `art`, even "none yet" as
+// a note, so the question (ART_UNSET) is asked once.
 import { copyFileSync, existsSync, mkdirSync, statSync } from 'node:fs';
 import { basename, extname, join, relative, resolve } from 'node:path';
 import { readBlueprint, writeBlueprint } from './blueprint.mjs';
@@ -23,18 +25,27 @@ function save(root, art) {
   return writeBlueprint(root, { ...blueprint, art }).art;
 }
 
-/** Sets the style and/or notes; null clears the notes. */
-export function setArt(root, { style, notes } = {}) {
-  const current = readArt(root) ?? { style: null, references: [], notes: null };
+const EMPTY = { style: null, references: [], inspiration: [], notes: null };
+
+/** Sets the style and/or notes (empty clears them) and adds inspiration entries (links or names), never twice. */
+export function setArt(root, { style, notes, inspiration = [] } = {}) {
+  const current = { ...EMPTY, ...(readArt(root) ?? {}) };
 
   if (style !== undefined && style !== null && !STYLES.includes(style)) throw new Error(`"style" must be one of ${STYLES.join(', ')}.`);
 
-  return save(root, { ...current, ...(style === undefined ? {} : { style }), ...(notes === undefined ? {} : { notes: notes === '' ? null : notes }) });
+  const added = inspiration.map((entry) => String(entry).trim()).filter((entry) => entry !== '' && !current.inspiration.includes(entry));
+
+  return save(root, {
+    ...current,
+    ...(style === undefined ? {} : { style }),
+    ...(notes === undefined ? {} : { notes: notes === '' ? null : notes }),
+    inspiration: [...current.inspiration, ...new Set(added)]
+  });
 }
 
 /** Copies reference images into art/references/ (names made safe, never overwriting another file) and lists them. */
 export function addReferences(root, files) {
-  const current = readArt(root) ?? { style: null, references: [], notes: null };
+  const current = { ...EMPTY, ...(readArt(root) ?? {}) };
   const dir = join(resolve(root), REFERENCES_DIR);
   const added = [];
 
@@ -66,6 +77,9 @@ export function artLine(art) {
   if (art === null) return null;
 
   const parts = [art.style ?? 'no style yet', `${art.references.length} reference(s)${art.references.length > 0 ? ` in ${REFERENCES_DIR}/` : ''}`];
+  const inspiration = art.inspiration ?? [];
+
+  if (inspiration.length > 0) parts.push(`${inspiration.length} inspiration`);
 
   if (art.notes) parts.push(art.notes.length > 80 ? `${art.notes.slice(0, 77)}...` : art.notes);
 

@@ -19,7 +19,7 @@ const BUDGET = {
   description: 250, // characters: in every session's skill list, on every harness
   skill: 8200,
   reference: 4500,
-  referenceOverrides: { 'models.md': 10800, 'new.md': 7800 },
+  referenceOverrides: { 'models.md': 10800, 'new.md': 8200 },
   role: 6000,
   context: 900, // `forge context` and the SessionStart hook, fresh project
   mcpTools: 2600, // tools/list JSON: names, descriptions, schemas
@@ -59,7 +59,7 @@ test('the context and the SessionStart hook say the same, every directive includ
   const hook = spawnSync(process.execPath, [CLI, 'hook'], { cwd: dir, env, encoding: 'utf8', input: JSON.stringify({ hook_event_name: 'SessionStart', cwd: dir }) }).stdout;
   const directives = (text) => /^Directives: (.*)$/m.exec(text)?.[1];
 
-  assert.equal(directives(context), 'LEVEL_UNSET UNDECIDED NOT_SCAFFOLDED');
+  assert.equal(directives(context), 'LEVEL_UNSET UNDECIDED NOT_SCAFFOLDED ART_UNSET');
   assert.equal(directives(hook), directives(context), 'the hook must carry every directive: SKILL.md tells the agent not to rerun forge context');
   assert.ok(bytes(context) <= BUDGET.context, `forge context: ${bytes(context)} > ${BUDGET.context} B`);
   assert.ok(bytes(hook) <= BUDGET.context, `SessionStart hook: ${bytes(hook)} > ${BUDGET.context} B`);

@@ -40,13 +40,13 @@ When the user is expert, or gave a description with the command, parse the descr
 | "glow", "neon", "bloom" | `look` = bloom |
 | "mobile", "phones" / "desktop only" | `targets` |
 
-Then run `forge init --dir <dir> --name <name> --answers '<json>'`, show its output as one compact table (decision → pick → deciding rule in a few words), and ask one question: "Scaffold with these? (Yes / Change something / Measure first in the lab)". If the user already said "just do it", record and scaffold without asking: `forge accept` then `forge scaffold`.
+Then run `forge init --dir <dir> --name <name> --answers '<json>'`, show its output as one compact table (decision → pick → deciding rule in a few words), and ask one question: "Scaffold with these? (Yes / Change something / Measure first in the lab)", with §4 in the same message. If the user already said "just do it", record and scaffold without asking: `forge accept` then `forge scaffold`.
 
 ## 3. Interview path (guided, fluent)
 
 AskUserQuestion takes at most 4 questions with 4 options each; "Other" is always available for free text. Three rounds; skip any question the user already answered in their message. At guided level, add one plain sentence to each question's description explaining why it matters ("Each separate object costs the CPU a draw call; how many copies decides how we draw them").
 
-**Round 1: what and where**
+**Round 1: what and where** (then §4, as a plain message)
 1. Kind: game / configurator or product viewer / data or map visualization / immersive experience or art piece (tool covers editors).
 2. Devices: desktop and mobile (Recommended) / desktop only / mobile first.
 3. Repeated objects on screen: none or a few (<200) / hundreds to thousands / tens of thousands / hundreds of thousands or more. Map to `copies` 50, 2000, 50000, 300000; refine with "Other".
@@ -68,7 +68,9 @@ Write the answers: `forge init --dir <dir> --name <name> --answers '<json>'`. It
 
 ## 4. Art direction
 
-When the app has models, ask for the look before any search: reference images, a moodboard, a storyboard, drawings or concept art, and a style word (lowpoly, stylized, realistic, voxel). Ask the designer or art director first. Store them with `forge art add <files>` and `forge art --style <s> --notes "<palette, mood>"`: search and generation follow them.
+Once the user has described the idea, ask in a plain message (a dialog option cannot carry images or links), the designer or art director first, for references (images, moodboard, storyboard, drawings), or just inspiration (links, games, films, sites they like), and a style word (lowpoly, stylized, realistic, voxel). Nothing yet: propose a style and confirm it.
+
+Store every answer, or `ART_UNSET` comes back: `forge art add <files>`, `forge art --inspiration "<link or name>"` (repeatable), `forge art --style <s> --notes "<palette, mood>"`, or `forge art --notes "no references yet"`. A pasted image is not a file: note what you see, ask for its path only to keep it. Search and generation follow them.
 
 ## 5. Confirm the decisions
 

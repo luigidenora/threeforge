@@ -10,6 +10,7 @@ Reason over the directives:
 - `CONFLICT` → `/forge decide` naming the conflicting pair.
 - `NOT_SCAFFOLDED` with all decisions recorded → `/forge scaffold`.
 - `EXISTING_CODE_UNSCAFFOLDED` → `/forge scaffold --only-new` to add the missing structure without touching their files.
+- `ART_UNSET` → ask once for references or inspiration and store the answer ([new.md](new.md#4-art-direction)), before any model.
 - `BAKE_PENDING` → `/forge bake` naming the stale models (it rebakes only those).
 - `REVIEW_PENDING` → `/forge review` naming how many files wait.
 - Scaffolded, nothing pending → `/forge audit` (measure against budgets) or `/forge judge` before a release; for guided users, `/forge teach <topic>` on the decision they changed last.

@@ -69,6 +69,8 @@ export function signals(start = process.cwd()) {
   if (undecided.length > 0) result.directives.push('UNDECIDED');
   if (evaluation.conflicts.length > 0) result.directives.push('CONFLICT');
   if (evaluation.blueprint.scaffold === null) result.directives.push(pkg ? 'EXISTING_CODE_UNSCAFFOLDED' : 'NOT_SCAFFOLDED');
+  // Asked once: any answer writes `art` (a style, references, inspiration, or a note that there are none yet).
+  if (result.project.art === null && evaluation.picks.assets !== 'procedural') result.directives.push('ART_UNSET');
   if (unbaked.length > 0) result.directives.push('BAKE_PENDING');
   if (state.dirty.length > 0) result.directives.push('REVIEW_PENDING');
 

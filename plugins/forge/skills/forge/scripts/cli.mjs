@@ -27,9 +27,9 @@ Usage: forge <command> [options]
 
   context [--json]                     Session context and directives
   level [guided|fluent|expert]         Read or set the user level (stored once per user)
-  art [--style lowpoly|stylized|realistic|voxel] [--notes text] [add <image...>]
-                                       The project's art direction in forge.json: style, notes, and
-                                       reference images copied to art/references/ (committed)
+  art [--style lowpoly|stylized|realistic|voxel] [--notes text] [--inspiration <link|name>]... [add <image...>]
+                                       The project's art direction in forge.json: style, notes, inspiration
+                                       links or names, and reference images copied to art/references/ (committed)
   lang [it|en]                         Read or set the language for lab and lessons
   init [--dir d] [--name n] [--answers json|@file] [--set key=value ...] [--accept]
                                        Create or update forge.json from profile answers
@@ -92,7 +92,7 @@ function parse(argv) {
     const next = argv[i + 1];
     const value = inline ?? (next !== undefined && !next.startsWith('--') ? (i++, next) : true);
 
-    if (key === 'set') (flags.set ??= []).push(value);
+    if (key === 'set' || key === 'inspiration') (flags[key] ??= []).push(value);
     else flags[key] = value;
   }
 
@@ -295,11 +295,13 @@ async function main() {
         if (positional.length < 2) throw new Error('Usage: forge art add <image...>');
         addReferences(root, positional.slice(1).map((f) => resolve(f)));
       }
-      if (typeof flags.style === 'string' || typeof flags.notes === 'string') setArt(root, { style: flags.style, notes: flags.notes });
+      if (typeof flags.style === 'string' || typeof flags.notes === 'string' || Array.isArray(flags.inspiration)) {
+        setArt(root, { style: flags.style, notes: flags.notes, inspiration: (flags.inspiration ?? []).filter((v) => typeof v === 'string') });
+      }
 
       const art = readArt(root);
 
-      console.log(art === null ? 'No art direction yet: forge art --style <lowpoly|stylized|realistic|voxel> [--notes "..."], forge art add <images...>' : [artLine(art), ...art.references.map((r) => `  ${r}`)].join('\n'));
+      console.log(art === null ? 'No art direction yet: forge art --style <lowpoly|stylized|realistic|voxel> [--notes "..."] [--inspiration "<link or name>"], forge art add <images...>' : [artLine(art), ...art.references.map((r) => `  ${r}`), ...(art.inspiration ?? []).map((i) => `  inspiration: ${i}`)].join('\n'));
 
       return;
     }

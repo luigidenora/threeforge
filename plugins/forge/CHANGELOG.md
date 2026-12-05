@@ -12,9 +12,9 @@ picture when nothing fits.
 - **More libraries, one ranked search.** 3dassets.dev (CC0, no key), 3D Valley (CC0, free key) and Polyfork (CC BY
   4.0, shown once you allow that license) join Poly Haven, Smithsonian 3D, Sketchfab and Poly Pizza. Results from all
   of them are ranked together, at most 12, each with its preview and page, filtered by the project's style.
-- **Art direction.** `forge art` keeps the style (low-poly, stylized, realistic, voxel), notes and reference images
-  (moodboard, storyboard, drawings) in the project. forge asks for them before the first model, the designer or art
-  director first.
+- **Art direction, asked at the start.** As soon as you describe the idea, forge asks once for reference images
+  (moodboard, storyboard, drawings) or just inspiration (links, games, films you like) and a style word, the
+  designer or art director first; with nothing yet it proposes a style. `forge art` keeps them in the project.
 - **A model from a picture when no library fits.** `forge model generate` turns an approved picture, or a
   description, into a glb with 3D Valley. It shows the price first (from 5 credits, $0.05) and spends only with
   `--confirm`. Construct runs only when you name it; forge never installs Python and never builds models from

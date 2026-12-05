@@ -75,3 +75,32 @@ test('art direction outside a project, and the search reminder when a project ha
   assert.match(formatSearch(result), /No art direction in this project yet: ask the user \(the designer or art director first\) for references, a storyboard, drawings/);
   assert.doesNotMatch(formatSearch({ ...result, artMissing: false }), /No art direction/);
 });
+
+test('inspiration (links or names) is kept without duplicates, and the art question is asked once', () => {
+  const dir = project('inspired');
+  const directivesOf = (d) => /^Directives: (.*)$/m.exec(run(['context'], d).out)?.[1] ?? '';
+  const directives = () => directivesOf(dir);
+
+  assert.match(directives(), /ART_UNSET/, 'a project with models and no art direction asks for it');
+
+  const added = run(['art', '--inspiration', 'https://www.artstation.com/artwork/abc', '--inspiration', 'A Short Hike', '--inspiration', 'A Short Hike'], dir);
+
+  assert.equal(added.code, 0, added.err);
+  assert.match(added.out, /Art: no style yet · 0 reference\(s\) · 2 inspiration/);
+  assert.match(added.out, /inspiration: A Short Hike/);
+  assert.doesNotMatch(directives(), /ART_UNSET/, 'any answer is stored, so the question does not come back');
+  run(['art', '--inspiration', 'Alto\'s Odyssey', '--style', 'stylized'], dir);
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'forge.json'), 'utf8')).art.inspiration, ['https://www.artstation.com/artwork/abc', 'A Short Hike', 'Alto\'s Odyssey']);
+
+  const none = project('none-yet');
+
+  assert.equal(run(['art', '--notes', 'no references yet'], none).code, 0);
+  assert.doesNotMatch(directivesOf(none), /ART_UNSET/, '"none yet" is an answer too');
+
+  const code = join(sandbox, 'code-only');
+
+  mkdirSync(code, { recursive: true });
+  assert.equal(run(['init', '--dir', code, '--answers', '{"copies":50,"assets":"procedural"}'], code).code, 0);
+  run(['decide', 'assets', 'procedural', '--source', 'user', '--note', 'debug scene'], code);
+  assert.doesNotMatch(directivesOf(code), /ART_UNSET/, 'a code-only scene has no models to direct');
+});
