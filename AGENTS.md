@@ -58,6 +58,7 @@ How to write cases and checks: [tools/evals/README.md](tools/evals/README.md#wri
 
 ## Releases
 
-Follow [plugins/forge/QA_BEFORE_RELEASES.md](plugins/forge/QA_BEFORE_RELEASES.md). Record the run (commit, model,
+Follow [plugins/forge/QA_BEFORE_RELEASES.md](plugins/forge/QA_BEFORE_RELEASES.md). `main` is the release channel (users
+install from it): it moves only through `npm run release`, after the gate. Record the run (commit, model,
 CLI versions, numbers, every skipped check with its reason) in `plugins/forge/qa/<version>.md`, never in the gate
 file itself. A smoke test is not QA.

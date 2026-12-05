@@ -60,8 +60,27 @@ Record what the agent stumbled on in forge itself: those are the release's bug l
 - Claude Code plugin: `claude --plugin-dir plugins/forge`, open a forge project: the SessionStart context appears,
   an edit with an allocation in `update()` gets the detector finding, the `forge-models` tools list three tools.
 - The models MCP dialogs, once, with a library that needs a key: the key never appears in the conversation.
+- Every provider the release notes name, live: one search, one fetch and one bake each; for 3D Valley also one
+  priced generation (`forge model generate`, 5 credits, `--confirm` only after the price). Not run: the report says
+  which and why, and the notes do not present it as working.
 
-## 5. Sign-off
+## 5. Publishing
+
+`main` is the release channel: Claude Code and the skills CLI install from it and forge's update notice reads its
+SKILL.md, so pushing a new version to main publishes it. It moves only through `tools/ci/release.mjs`:
+
+1. On the release branch, write what changed under `## Unreleased` in `plugins/forge/CHANGELOG.md` (the release
+   notes), then `npm run release -- bump <version>`: every version file, the README link and the changelog heading
+   follow, in one commit `Release forge <version>`.
+2. Run this gate on that commit; commit `qa/<version>.md`. After the release commit only the QA report, the
+   changelog and the READMEs may change, or step 3 refuses.
+3. Push the branch (the nightly job, or by hand off-hours), then `npm run release -- main`: it checks the gate and
+   fast-forwards local main. The next push of main publishes; once the ci workflow passes on it, the release workflow
+   tags `v<version>` and writes the GitHub release from the changelog section, the QA link and the install commands.
+
+The release workflow fails, as an alarm, when main ships changes under a version already released.
+
+## 6. Sign-off
 
 Do not sign off until sections 1–3 passed, or the QA report says which item was not validated and why. Skipped
 items are listed one per line with the reason.

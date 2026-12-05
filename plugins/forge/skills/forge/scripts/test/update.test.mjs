@@ -77,12 +77,13 @@ test('the check stays off when the user, CI or a test run says so; only an expli
   assert.equal(updateCheckOff({ THREE_EZ_FORGE_NO_UPDATE_CHECK: '1', THREE_EZ_FORGE_UPDATE_URL: 'http://x' }), true, 'the user\'s no wins');
 });
 
-test('the published version is what every update command delivers: SKILL.md, plugin.json and the marketplace agree', () => {
+test('the published version is what every update command delivers: SKILL.md, plugin.json, the marketplace and package.json agree', () => {
   const plugin = JSON.parse(readFileSync(join(SKILL_DIR, '..', '..', '.claude-plugin', 'plugin.json'), 'utf8'));
   const market = JSON.parse(readFileSync(join(REPO, '.claude-plugin', 'marketplace.json'), 'utf8')).plugins.find((p) => p.name === 'forge');
 
   assert.equal(plugin.version, pluginVersion());
   assert.equal(market.version ?? plugin.version, pluginVersion());
+  assert.equal(JSON.parse(readFileSync(join(REPO, 'package.json'), 'utf8')).version, pluginVersion());
 });
 
 test('a newer version is announced once, with the command, and GitHub is asked at most once a day', async () => {

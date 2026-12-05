@@ -87,7 +87,7 @@ One repository and one npm package hold every plugin, so the whole `@three.ez/*`
 | Library plugin | the library's npm name without the scope | `instanced-mesh@three.ez` is the AI companion of `@three.ez/instanced-mesh` |
 | Cross-library plugin | a name no three.ez library uses or will use | `forge@three.ez` |
 | Plugin version | library plugins follow the library version they describe; cross-library plugins have their own semver | `instanced-mesh` 1.0.0-beta.1, `forge` 0.1.0 |
-| Release tag | `<plugin>--v<version>` (`claude plugin tag plugins/<name>`) | `forge--v0.1.0` |
+| Release tag | `v<version>` while forge is the only plugin, made by CI when `main` carries a new version (`npm run release`); `<plugin>--v<version>` (`claude plugin tag`) once a second plugin ships | `v0.1.0-alpha.2` |
 
 Plugin names are kebab-case (Claude Code refuses anything else), which is why the scope lives in the marketplace name: `forge@three.ez`. "ai" rather than "claude" because skills (SKILL.md) are portable to other agents.
 

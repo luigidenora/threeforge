@@ -34,8 +34,9 @@
     "LICENSE"
   ],
   "scripts": {
-    "test": "node --test \"plugins/*/skills/*/scripts/test/*.test.mjs\"",
+    "test": "node --test \"plugins/*/skills/*/scripts/test/*.test.mjs\" \"tools/ci/test/*.test.mjs\"",
     "test:evals": "node --test tools/evals/test/*.test.mjs",
+    "release": "node tools/ci/release.mjs",
     "validate": "claude plugin validate . && for p in plugins/*/; do claude plugin validate \"$p\" || exit 1; done",
     "ci:scaffold": "tools/ci/scaffold-gate.sh",
     "evals:free": "node tools/evals/run-opencode.mjs",

@@ -1,0 +1,40 @@
+# Tags and publishes a forge release once main carries a new version and the ci workflow passed on it. The gate runs
+# before main moves (npm run release, QA_BEFORE_RELEASES.md): users install from main, so this is the record, not
+# the release itself. It fails, as an alarm, when main ships changes under a version already released.
+name: release
+
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: plan
+        id: plan
+        run: node tools/ci/release.mjs ci --notes "$RUNNER_TEMP/notes.md" >> "$GITHUB_OUTPUT"
+      - name: tag and publish
+        if: steps.plan.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.plan.outputs.version }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          PRERELEASE: ${{ steps.plan.outputs.prerelease }}
+        run: |
+          flags=()
+          [ "$PRERELEASE" = true ] && flags+=(--prerelease)
+          gh release create "v$VERSION" --target "$SHA" --title "forge $VERSION" --notes-file "$RUNNER_TEMP/notes.md" "${flags[@]}"
