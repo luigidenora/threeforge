@@ -174,6 +174,8 @@ function register(slug, model, meta, extra) {
   fileIndex[slug] = entry.files;
 }
 
+const jobsByKey = new Map();
+
 before(async () => {
   server = createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
@@ -266,10 +268,34 @@ before(async () => {
         req.on('data', (d) => (body += d));
         req.on('end', () => {
           seen.job = { body: JSON.parse(body), prefer: req.headers.prefer, idempotency: req.headers['idempotency-key'], auth: req.headers.authorization };
+          (seen.keys ??= []).push(seen.job.idempotency);
 
-          const slow = seen.job.body.input.prompt?.includes('slow');
+          // Like 3D Valley: the same key returns the same job, a failed one too.
+          const again = jobsByKey.get(seen.job.idempotency);
+
+          if (again !== undefined) {
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+
+            return res.end(JSON.stringify(again));
+          }
+
+          const prompt = seen.job.body.input.prompt ?? '';
+          const slow = prompt.includes('slow');
+
+          if (prompt.includes('flaky') && !seen.flakyFailed) {
+            seen.flakyFailed = true;
+
+            const failed = { id: 'job_failed', status: 'failed', credits: { price: 5, charged: 0 }, output: null, error: { message: 'the picture stage refused it' } };
+
+            jobsByKey.set(seen.job.idempotency, failed);
+            res.writeHead(201, { 'Content-Type': 'application/json' });
+
+            return res.end(JSON.stringify(failed));
+          }
+
           const done = { id: slow ? 'job_slow' : 'job_1', status: slow ? 'running' : 'succeeded', progress: slow ? 0.4 : 1, credits: { price: 5, charged: 5 }, output: slow ? null : { glb: { url: `${base}/dl/sf/pine.glb` }, ...(seen.job.body.input.prompt ? { image: { url: `${base}/dl/concept.png` } } : {}), stats: { tris: 32, size_m: [1, 2, 1] } }, finished_at: slow ? null : '2026-12-05T10:00:00Z' };
 
+          jobsByKey.set(seen.job.idempotency, done);
           res.writeHead(slow ? 202 : 201, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify(done));
         });
@@ -766,6 +792,23 @@ test('generate: priced first, spends only with --confirm and capped at the price
   assert.equal(resumed.code, 0, resumed.err);
   assert.ok(existsSync(join(dir, 'models/tower/source.glb')));
   assert.match(resumed.out, /Next: forge bake tower/);
+
+  const failed = await forge(['model', 'generate', '--prompt', 'a flaky well', '--as', 'well', '--confirm'], { cwd: dir, env });
+
+  assert.notEqual(failed.code, 0);
+  assert.match(failed.err, /failed the job: the picture stage refused it .*running the same command again starts a new one/);
+
+  const retried = await forge(['model', 'generate', '--prompt', 'a flaky well', '--as', 'well', '--confirm'], { cwd: dir, env });
+
+  assert.equal(retried.code, 0, `a retry after a failure is a new job, not the failed one again: ${retried.err}`);
+  assert.notEqual(seen.keys.at(-1), seen.keys.at(-2));
+  assert.ok(existsSync(join(dir, 'models/well/source.glb')));
+
+  const keyBefore = seen.keys.at(-1);
+  const forced = await forge(['model', 'generate', '--prompt', 'a flaky well', '--as', 'well', '--confirm', '--force'], { cwd: dir, env });
+
+  assert.equal(forced.code, 0, forced.err);
+  assert.notEqual(seen.keys.at(-1), keyBefore, '--force asks for a new generation, not the old result');
 
   const noKey = await forge(['model', 'generate', '--prompt', 'a crate', '--confirm'], { cwd: dir });
 

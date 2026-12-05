@@ -2,9 +2,9 @@
 // from the host's image tool) becomes a 3D model through 3D Valley's job API, or a description does (the provider paints
 // the picture first). Every run is priced first and spends only with `confirm`, capped at that price, so the user agrees
 // to each spend. The result is models/<id>/source.glb like a library model, with a source.json that records how it was
-// made; the bake does the rest. Fields from 3D Valley's OpenAPI and its live /tools list (2026-12-05); not yet run with
-// a live key.
-import { createHash } from 'node:crypto';
+// made; the bake does the rest. Fields from 3D Valley's OpenAPI, API docs (output.glb.url, output.stats) and live /tools
+// list (2026-12-05); output.image is inferred from the tool's outputs. Not yet run with a live key; API runs cost credits.
+import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, extname, join, relative } from 'node:path';
 import { ensureStateDir } from '../blueprint.mjs';
@@ -21,7 +21,21 @@ const MAX_IMAGE = 10 * 1048576;
 const PICTURE_STYLES = ['realistic', 'lowpoly', 'stylized'];
 
 const slug = (text) => String(text).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'model';
-const jobFile = (root, id) => join(ensureStateDir(root), 'jobs', `${id}.json`);
+const jobsDir = (root) => {
+  const dir = join(ensureStateDir(root), 'jobs');
+
+  mkdirSync(dir, { recursive: true });
+
+  return dir;
+};
+const jobFile = (root, id) => join(jobsDir(root), `${id}.json`);
+const failuresFile = (root) => join(jobsDir(root), 'failures.json');
+const readFailures = (root) => (existsSync(failuresFile(root)) ? JSON.parse(readFileSync(failuresFile(root), 'utf8')) : {});
+
+/** A failed job is remembered by its request, so the next try gets a new idempotency key instead of the failed job. */
+function rememberFailure(root, base, jobId) {
+  writeFileSync(failuresFile(root), `${JSON.stringify({ ...readFailures(root), [base]: jobId }, null, 2)}\n`);
+}
 
 /** What a run would do and cost, from the provider's public price list (no key needed). */
 export async function generationPlan({ image = null, prompt = null, model = null }) {
@@ -101,14 +115,20 @@ export async function generateModel(root, { image = null, prompt = null, id = nu
   const picture = image === null ? null : pictureInput(image);
   const options = { max_faces: maxFaces, ...(plan.tool === 'text-to-3d' && PICTURE_STYLES.includes(style) ? { style } : {}) };
   const body = { tool: plan.tool, model: plan.model, input: picture === null ? { prompt } : { image: picture.value }, options, max_credits: plan.credits };
-  const idempotency = createHash('sha256').update(JSON.stringify(body)).digest('hex');
-  const job = await call('POST', '/jobs', { body, headers: { 'Idempotency-Key': idempotency, Prefer: `wait=${waitSeconds}` }, signal: AbortSignal.timeout((waitSeconds + 30) * 1000) });
-  const record = { id: modelId, job: job.id, tool: plan.tool, model: plan.model, prompt, image: picture?.record ?? null, style: options.style ?? null, use, cap, startedAt: new Date().toISOString() };
+  // Same request, same key: a retry after a lost answer reattaches to the job already paid for (3D Valley keeps keys
+  // 24 hours). A new key after a failure (or with --force), or 3D Valley would hand back the same failed job.
+  const base = createHash('sha256').update(JSON.stringify(body)).digest('hex');
+  const salt = force ? randomBytes(8).toString('hex') : (readFailures(root)[base] ?? '');
+  const idempotency = salt === '' ? base : createHash('sha256').update(`${base}:${salt}`).digest('hex');
+  const job = await call('POST', '/jobs', { body, headers: { 'Idempotency-Key': idempotency, Prefer: `wait=${Math.min(50, waitSeconds)}` }, signal: AbortSignal.timeout((waitSeconds + 30) * 1000) });
+  const record = { id: modelId, job: job.id, base, tool: plan.tool, model: plan.model, prompt, image: picture?.record ?? null, style: options.style ?? null, use, cap, startedAt: new Date().toISOString() };
 
   if (job.status === 'succeeded') return finish(root, record, job, force);
-  if (job.status === 'failed' || job.status === 'canceled') throw new Error(`3D Valley ${job.status} the job: ${job.error?.message ?? 'no reason given'} (failed runs are refunded).`);
+  if (job.status === 'failed' || job.status === 'canceled') {
+    rememberFailure(root, base, job.id);
+    throw new Error(`3D Valley ${job.status} the job: ${job.error?.message ?? 'no reason given'} (failed runs are refunded; running the same command again starts a new one).`);
+  }
 
-  mkdirSync(join(ensureStateDir(root), 'jobs'), { recursive: true });
   writeFileSync(jobFile(root, modelId), `${JSON.stringify(record, null, 2)}\n`);
 
   return { state: 'running', id: modelId, job: job.id, text: `Still generating (${job.status}, ${Math.round((job.progress ?? 0) * 100)}%): forge model generate --resume ${modelId} in a minute.` };
@@ -121,7 +141,7 @@ export async function resumeGeneration(root, id, { waitSeconds = 50, force = tru
   if (!existsSync(file)) throw new Error(`No generation running for "${id}" (.forge/jobs/${id}.json).`);
 
   const record = JSON.parse(readFileSync(file, 'utf8'));
-  const job = await call('GET', `/jobs/${encodeURIComponent(record.job)}`, { headers: { Prefer: `wait=${waitSeconds}` }, signal: AbortSignal.timeout((waitSeconds + 30) * 1000) });
+  const job = await call('GET', `/jobs/${encodeURIComponent(record.job)}`, { headers: { Prefer: `wait=${Math.min(50, waitSeconds)}` }, signal: AbortSignal.timeout((waitSeconds + 30) * 1000) });
 
   if (job.status === 'succeeded') {
     const done = await finish(root, record, job, force);
@@ -132,7 +152,8 @@ export async function resumeGeneration(root, id, { waitSeconds = 50, force = tru
   }
   if (job.status === 'failed' || job.status === 'canceled') {
     rmSync(file, { force: true });
-    throw new Error(`3D Valley ${job.status} the job: ${job.error?.message ?? 'no reason given'} (failed runs are refunded).`);
+    if (record.base) rememberFailure(root, record.base, job.id);
+    throw new Error(`3D Valley ${job.status} the job: ${job.error?.message ?? 'no reason given'} (failed runs are refunded; generate again to start a new one).`);
   }
 
   return { state: 'running', id, job: job.id, text: `Still generating (${job.status}, ${Math.round((job.progress ?? 0) * 100)}%): forge model generate --resume ${id} again in a minute.` };

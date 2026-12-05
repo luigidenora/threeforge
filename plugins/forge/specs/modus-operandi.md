@@ -27,7 +27,8 @@ ranks by the style; generation starts from the references. In production the art
 1. Libraries, ranked together and filtered by the project style, each candidate shown with its preview.
 2. Nothing fits: generate. First an image (the user's reference or drawing, the host's image tool such as Codex
    `$imagegen`, or a provider's text-to-image), shown and approved; then image-to-3D through a provider (default
-   3D Valley: one key for library and generation, a free daily TRELLIS.2 tier), with the cost asked before any spend;
+   3D Valley: one key for library and generation; API runs use bought credits, from 5 per model), with the cost asked
+   before any spend;
    the result is baked like any source.glb. No Python.
 3. Construct only when the user names it. Never a model assembled from primitives.
 
