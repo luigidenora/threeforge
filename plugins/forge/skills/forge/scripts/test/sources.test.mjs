@@ -258,7 +258,7 @@ before(async () => {
       seen.threedvalleyAuth = req.headers.authorization ?? null;
       if (url.pathname === '/3dv/account') return send({ email: 'ana@example.com' });
       if (url.pathname === '/3dv/tools') {
-        const models = [{ id: 'trellis-2', name: 'TRELLIS.2 Standard', credits: 5, seconds: 60, default: true }, { id: 'tripo-3-1', name: 'Tripo 3.1', credits: 50, seconds: 90, default: false }];
+        const models = [{ id: 'trellis-2', name: 'TRELLIS.2 Standard', ...('price' in seen ? (seen.price === undefined ? {} : { credits: seen.price }) : { credits: 5 }), seconds: 60, default: true }, { id: 'tripo-3-1', name: 'Tripo 3.1', credits: 50, seconds: 90, default: false }];
 
         return send({ tools: [{ id: 'image-to-3d', name: 'Image to 3D', models }, { id: 'text-to-3d', name: 'Text to 3D', models }] });
       }
@@ -293,7 +293,7 @@ before(async () => {
             return res.end(JSON.stringify(failed));
           }
 
-          const done = { id: slow ? 'job_slow' : 'job_1', status: slow ? 'running' : 'succeeded', progress: slow ? 0.4 : 1, credits: { price: 5, charged: 5 }, output: slow ? null : { glb: { url: `${base}/dl/sf/pine.glb` }, ...(seen.job.body.input.prompt ? { image: { url: `${base}/dl/concept.png` } } : {}), stats: { tris: 32, size_m: [1, 2, 1] } }, finished_at: slow ? null : '2026-12-05T10:00:00Z' };
+          const done = { id: slow ? 'job_slow' : 'job_1', status: slow ? 'running' : 'succeeded', progress: slow ? 0.4 : 1, credits: { price: 5, charged: 5 }, output: slow ? null : { glb: { url: `${base}/dl/sf/pine.glb` }, ...(seen.job.body.input.prompt ? { image: { url: `${base}/dl/${prompt.includes('broken') ? 'missing' : 'concept'}.png` } } : {}), stats: { tris: 32, size_m: [1, 2, 1] } }, finished_at: slow ? null : '2026-12-05T10:00:00Z' };
 
           jobsByKey.set(seen.job.idempotency, done);
           res.writeHead(slow ? 202 : 201, { 'Content-Type': 'application/json' });
@@ -744,8 +744,13 @@ test('generate: priced first, spends only with --confirm and capped at the price
   const env = { THREE_D_VALLEY_API_KEY: 'v-key' };
   const picture = join(dir, 'lighthouse.png');
 
-  writeFileSync(picture, Buffer.from('fake png'));
+  writeFileSync(picture, Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('fake png')]));
   seen.job = null;
+
+  const unpriced = await forge(['model', 'generate', '--image', picture, '--as', 'lighthouse', '--use', 'static', '--confirm'], { cwd: dir, env });
+
+  assert.match(unpriced.err, /Price it first: run the same command without --confirm/);
+  assert.equal(seen.job, null, '--confirm without a price shown spends nothing');
 
   const priced = await forge(['model', 'generate', '--image', picture, '--as', 'lighthouse', '--use', 'static'], { cwd: dir, env });
 
@@ -775,6 +780,10 @@ test('generate: priced first, spends only with --confirm and capped at the price
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'models/lighthouse/bake.json'), 'utf8')), { use: 'static', maxTriangles: 40000 });
   assert.match(readFileSync(join(dir, 'models/CREDITS.md'), 'utf8'), /generated ones belong to the user/);
 
+  const price = (...args) => forge(['model', 'generate', ...args], { cwd: dir, env });
+
+  await price('--prompt', 'a stylized barrel', '--style', 'stylized');
+
   const described = await forge(['model', 'generate', '--prompt', 'a stylized barrel', '--style', 'stylized', '--confirm'], { cwd: dir, env });
 
   assert.equal(described.code, 0, described.err);
@@ -782,16 +791,25 @@ test('generate: priced first, spends only with --confirm and capped at the price
   assert.equal(seen.job.body.options.style, 'stylized');
   assert.ok(existsSync(join(dir, 'models/a-stylized-barrel/concept.png')), 'the painted picture is kept to show the user');
 
+  await price('--prompt', 'a slow tower', '--as', 'tower');
+
   const slow = await forge(['model', 'generate', '--prompt', 'a slow tower', '--as', 'tower', '--confirm'], { cwd: dir, env });
 
   assert.match(slow.out, /Still generating \(running, 40%\): forge model generate --resume tower/);
   assert.ok(!existsSync(join(dir, 'models/tower')));
+  await price('--prompt', 'a slow tower', '--as', 'tower');
+  assert.match((await price('--prompt', 'a slow tower', '--as', 'tower', '--confirm')).err, /still running: forge model generate --resume tower/, 'a second job would lose the paid one');
+  writeFileSync(join(dir, 'keep.json'), '{}');
+  assert.match((await price('--resume', '../../keep')).err, /not a model id/);
+  assert.ok(existsSync(join(dir, 'keep.json')), 'a resume id is never a path: .forge/jobs/../../keep.json stays');
 
   const resumed = await forge(['model', 'generate', '--resume', 'tower'], { cwd: dir, env });
 
   assert.equal(resumed.code, 0, resumed.err);
   assert.ok(existsSync(join(dir, 'models/tower/source.glb')));
   assert.match(resumed.out, /Next: forge bake tower/);
+
+  await price('--prompt', 'a flaky well', '--as', 'well');
 
   const failed = await forge(['model', 'generate', '--prompt', 'a flaky well', '--as', 'well', '--confirm'], { cwd: dir, env });
 
@@ -805,10 +823,15 @@ test('generate: priced first, spends only with --confirm and capped at the price
   assert.ok(existsSync(join(dir, 'models/well/source.glb')));
 
   const keyBefore = seen.keys.at(-1);
+
+  await price('--prompt', 'a flaky well', '--as', 'well', '--force');
+
   const forced = await forge(['model', 'generate', '--prompt', 'a flaky well', '--as', 'well', '--confirm', '--force'], { cwd: dir, env });
 
   assert.equal(forced.code, 0, forced.err);
   assert.notEqual(seen.keys.at(-1), keyBefore, '--force asks for a new generation, not the old result');
+
+  await forge(['model', 'generate', '--prompt', 'a crate'], { cwd: dir });
 
   const noKey = await forge(['model', 'generate', '--prompt', 'a crate', '--confirm'], { cwd: dir });
 
@@ -816,6 +839,52 @@ test('generate: priced first, spends only with --confirm and capped at the price
   writeFileSync(join(dir, 'notes.txt'), 'x');
   assert.match((await forge(['model', 'generate', '--image', join(dir, 'notes.txt'), '--confirm'], { cwd: dir, env })).err, /PNG, JPEG or WebP/);
   assert.match((await forge(['model', 'generate', '--image', picture, '--as', 'lighthouse'], { cwd: dir, env })).err, /already exists/);
+  writeFileSync(join(dir, 'fake.png'), 'text');
+  assert.match((await price('--image', join(dir, 'fake.png'))).err, /not a PNG picture/, 'checked when priced, not after');
+  assert.match((await price('--prompt', '   ')).err, /needs a description/);
+
+  // The price shown is the most that can be spent: a higher price, another model or no valid price stop the run.
+  const jobsBefore = seen.keys.length;
+
+  await price('--prompt', 'a red buoy', '--as', 'buoy');
+  seen.price = 40;
+  assert.match((await price('--prompt', 'a red buoy', '--as', 'buoy', '--confirm')).err, /price went up from 5 to 40 credits/);
+  seen.price = undefined;
+  assert.match((await price('--prompt', 'a red buoy', '--as', 'buoy')).err, /no valid price for trellis-2: nothing was spent/);
+  delete seen.price;
+  assert.match((await price('--prompt', 'a red buoy', '--as', 'buoy', '--model', 'tripo-3-1', '--confirm')).err, /Price it first/);
+  assert.match((await price('--prompt', 'a red buoy', '--as', 'buoy', '--max-triangles', 'abc', '--confirm')).err, /--max-triangles must be a whole number, at least 12/);
+  assert.equal(seen.keys.length, jobsBefore, 'none of these sent a job');
+
+  // A picture that cannot be downloaded does not cost the paid model.
+  await price('--prompt', 'a broken picture', '--as', 'broken');
+
+  const broken = await price('--prompt', 'a broken picture', '--as', 'broken', '--confirm');
+
+  assert.equal(broken.code, 0, broken.err);
+  assert.ok(existsSync(join(dir, 'models/broken/source.glb')));
+  assert.ok(!existsSync(join(dir, 'models/broken/concept.png')));
+  assert.doesNotMatch(broken.out, /picture it was built from/);
+});
+
+test('a query word matches whole words: "tree" is not in "street", and a semantic hit with no shared word is dropped', async () => {
+  catalogue.street_lamp = { name: 'Street Lamp', categories: ['furniture'], polycount: 500, dimensions: [300, 300, 3000], authors: { a: 'All' } };
+  catalogue.tree_stump = { name: 'Tree Stump', categories: ['nature'], polycount: 800, dimensions: [800, 800, 400], authors: { a: 'All' } };
+  catalogue.rowboat = { name: 'Rowboat', categories: ['props'], polycount: 900, dimensions: [3000, 1200, 800], authors: { a: 'All' } };
+
+  try {
+    const tree = JSON.parse((await forge(['model', 'search', 'tree', '--source', 'polyhaven', '--json'])).out);
+
+    assert.deepEqual(tree.rows.map((r) => r.id), ['tree_stump']);
+
+    const boat = JSON.parse((await forge(['model', 'search', 'boat', '--source', 'polyhaven', '--json'])).out);
+
+    assert.ok(boat.rows.some((r) => r.id === 'rowboat'), 'a compound word ending with the query word matches');
+    assert.match((await forge(['model', 'search', 'tree', '--limit', 'abc'])).err, /--limit must be a whole number, at least 1/);
+    assert.match((await forge(['model', 'search', 'tree', '--max-triangles', '5'])).err, /--max-triangles must be a whole number, at least 12/);
+  } finally {
+    for (const slug of ['street_lamp', 'tree_stump', 'rowboat']) delete catalogue[slug];
+  }
 });
 
 test('search ranks every source together: the best few rows, no source filling the list', async () => {

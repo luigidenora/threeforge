@@ -4,6 +4,7 @@
 // newer release, someone on a stable version only of stable ones. Announced again only after 7 days.
 // Off with THREE_EZ_FORGE_NO_UPDATE_CHECK=1; off on CI and under the test runner unless THREE_EZ_FORGE_UPDATE_URL
 // points somewhere, so no test and no eval ever reaches the network or sees a notice it did not ask for.
+import { Resolver } from 'node:dns';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { request as httpGet } from 'node:http';
 import { request as httpsGet } from 'node:https';
@@ -68,7 +69,8 @@ export function installKind(skillDir = SKILL_DIR, env = process.env) {
 export function updateCommand(skillDir = SKILL_DIR, env = process.env) {
   const kind = installKind(skillDir, env);
 
-  return kind === 'git' ? `git -C "${resolve(skillDir, '..', '..', '..', '..')}" pull --ff-only` : UPDATE_COMMANDS[kind];
+  // Single quotes: a path is run as written, never expanded by the shell.
+  return kind === 'git' ? `git -C '${resolve(skillDir, '..', '..', '..', '..').replaceAll("'", "'\\''")}' pull --ff-only` : UPDATE_COMMANDS[kind];
 }
 
 /** True when no check may run: the user said no, or this is CI or a test run that did not point the check anywhere. */
@@ -102,15 +104,25 @@ export function parseReleases(list) {
 export function latestRelease(releases, installed) {
   const onPrerelease = String(installed).includes('-');
 
-  return releases.find((r) => onPrerelease || !(r.prerelease || r.version.includes('-'))) ?? null;
+  return releases.find((r) => typeof r?.version === 'string' && (onPrerelease || !(r.prerelease || r.version.includes('-')))) ?? null;
 }
 
-/** The repo's releases, or null (offline, slow, rate-limited). No keep-alive: the CLI exits right after. */
+/**
+ * The repo's releases, or null (offline, slow, rate-limited). No keep-alive: the CLI exits right after. The name is
+ * resolved with a resolver that can be cancelled: the system lookup cannot, and a dead DNS server would keep the
+ * hook alive for 10 s or more, past its own timeout.
+ */
 function fetchReleases(url) {
   return new Promise((done) => {
     const get = url.startsWith('https:') ? httpsGet : httpGet;
     const headers = { 'User-Agent': 'forge-update-check', Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
-    const req = get(url, { agent: false, headers, timeout: TIMEOUT_MS }, (res) => {
+    const resolver = new Resolver({ timeout: TIMEOUT_MS, tries: 1 });
+    const lookup = (hostname, options, callback) => resolver.resolve4(hostname, (error, addresses) => {
+      if (error || addresses.length === 0) return callback(error ?? new Error(`${hostname}: no address`));
+      if (options?.all) return callback(null, addresses.map((address) => ({ address, family: 4 })));
+      callback(null, addresses[0], 4);
+    });
+    const req = get(url, { agent: false, headers, timeout: TIMEOUT_MS, lookup }, (res) => {
       let body = '';
 
       if (res.statusCode !== 200) {
@@ -132,7 +144,11 @@ function fetchReleases(url) {
       });
       res.on('error', () => done(null));
     });
-    const timer = setTimeout(() => req.destroy(), TIMEOUT_MS);
+    const timer = setTimeout(() => {
+      resolver.cancel();
+      req.destroy();
+      done(null);
+    }, TIMEOUT_MS);
 
     req.on('error', () => done(null));
     req.on('close', () => clearTimeout(timer));
@@ -142,20 +158,26 @@ function fetchReleases(url) {
 
 const cacheFile = () => join(cacheDir(), 'update-check.json');
 
+/** The cached answer, or {} for a missing, unreadable or corrupt file (a corrupt one is replaced at the next check). */
 function readCache() {
   try {
-    return JSON.parse(readFileSync(cacheFile(), 'utf8'));
+    const cache = JSON.parse(readFileSync(cacheFile(), 'utf8'));
+
+    return cache !== null && typeof cache === 'object' && !Array.isArray(cache) ? cache : {};
   } catch {
     return {};
   }
 }
 
+/** False when the cache cannot be written: then nothing is asked or announced, or it would happen every session. */
 function writeCache(cache) {
   try {
     mkdirSync(cacheDir(), { recursive: true });
     writeFileSync(cacheFile(), `${JSON.stringify(cache)}\n`);
+
+    return true;
   } catch {
-    // A read-only cache folder only means the check runs again next time.
+    return false;
   }
 }
 
@@ -172,9 +194,12 @@ export async function updateStatus({ force = false, env = process.env, now = Dat
   const cache = readCache();
 
   if (force || !(now - (cache.lastCheck ?? 0) < CHECK_EVERY_MS)) {
+    cache.lastCheck = now;
+    // The time of the check is written first: a cache that cannot remember it is never asked from.
+    if (!writeCache(cache) && !force) return { installed, latest: null, url: null, command, state: 'unknown', cache };
+
     const releases = await fetchReleases(env.THREE_EZ_FORGE_UPDATE_URL || RELEASES_URL);
 
-    cache.lastCheck = now;
     if (releases !== null) cache.releases = releases;
     writeCache(cache);
   }
@@ -195,7 +220,7 @@ export async function updateNotice({ env = process.env, now = Date.now() } = {})
   const { cache } = status;
 
   if (cache.notified === status.latest && now - (cache.notifiedAt ?? 0) < RENOTIFY_MS) return null;
-  writeCache({ ...cache, notified: status.latest, notifiedAt: now });
+  if (!writeCache({ ...cache, notified: status.latest, notifiedAt: now })) return null;
 
   return updateDirective(status.installed, status.latest, status.command, status.url);
 }

@@ -24,7 +24,7 @@ ranks by the style; generation starts from the references. In production the art
 
 ## Models: library first, then generation, never primitives (decided 5 Dec 2026)
 
-1. Libraries, ranked together and filtered by the project style, each candidate shown with its preview.
+1. Libraries, ranked together by the query and the project style, each candidate shown with its link and preview.
 2. Nothing fits: generate. First an image (the user's reference or drawing, the host's image tool such as Codex
    `$imagegen`, or a provider's text-to-image), shown and approved; then image-to-3D through a provider (default
    3D Valley: one key for library and generation; API runs use bought credits, from 5 per model), with the cost asked

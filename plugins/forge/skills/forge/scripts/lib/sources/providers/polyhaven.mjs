@@ -22,6 +22,8 @@ export default {
   homepage: 'https://polyhaven.com',
   styles: ['realistic'],
   requires: [],
+  // Its search is semantic: it returns the nearest models to any query, unrelated ones included.
+  semantic: true,
 
   async search(query, { category = null, limit = 10, signal, http }) {
     const [found, assets] = await Promise.all([json(http, `/search?q=${encodeURIComponent(query)}&t=models`, signal), catalogue ?? json(http, '/assets?type=models', signal)]);

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { decisionById, optionById, text } from '../../catalog/engine.mjs';
-import { artLine } from './art.mjs';
+import { artLine, artUnset, normalizeArt } from './art.mjs';
 import { modelStatus } from './bake.mjs';
 import { evaluate } from './blueprint.mjs';
 import { findProjectRoot, loadCatalog, pluginVersion } from './paths.mjs';
@@ -62,15 +62,16 @@ export function signals(start = process.cwd()) {
     dirty: state.dirty,
     lab: labInfo(root),
     automation: evaluation.blueprint.automation,
-    art: evaluation.blueprint.art ?? null,
+    art: normalizeArt(evaluation.blueprint.art ?? null),
     models: { total: models.length, stale: unbaked.map((m) => m.id), invalid: models.filter((m) => m.state === 'invalid').map((m) => `${m.id}: ${m.error}`) }
   };
 
   if (undecided.length > 0) result.directives.push('UNDECIDED');
   if (evaluation.conflicts.length > 0) result.directives.push('CONFLICT');
   if (evaluation.blueprint.scaffold === null) result.directives.push(pkg ? 'EXISTING_CODE_UNSCAFFOLDED' : 'NOT_SCAFFOLDED');
-  // Asked once: any answer writes `art` (a style, references, inspiration, or a note that there are none yet).
-  if (result.project.art === null && evaluation.picks.assets !== 'procedural') result.directives.push('ART_UNSET');
+  // Asked once: any answer writes `art` (a style, references, inspiration, or a note that there are none yet); an
+  // empty answer writes nothing, so the question stays.
+  if (artUnset(result.project.art) && evaluation.picks.assets !== 'procedural') result.directives.push('ART_UNSET');
   if (unbaked.length > 0) result.directives.push('BAKE_PENDING');
   if (state.dirty.length > 0) result.directives.push('REVIEW_PENDING');
 

@@ -83,7 +83,7 @@ export function constructStatus() {
 export function ensureConstruct({ log = () => {} } = {}) {
   const python = findPython();
 
-  if (python === null) throw new Error('Construct needs Python 3.10 or newer (python3 not found). Install it, or set THREE_EZ_FORGE_PYTHON.');
+  if (python === null) throw new Error('Construct needs Python 3.10 or newer (python3 not found). forge does not install it: use a library model or generate one (forge model), or point THREE_EZ_FORGE_PYTHON at a Python the user installed.');
 
   const status = constructStatus();
 

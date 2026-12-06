@@ -296,7 +296,7 @@ async function main() {
         addReferences(root, positional.slice(1).map((f) => resolve(f)));
       }
       if (typeof flags.style === 'string' || typeof flags.notes === 'string' || Array.isArray(flags.inspiration)) {
-        setArt(root, { style: flags.style, notes: flags.notes, inspiration: (flags.inspiration ?? []).filter((v) => typeof v === 'string') });
+        setArt(root, { style: flags.style, notes: typeof flags.notes === 'string' ? flags.notes : undefined, inspiration: (flags.inspiration ?? []).filter((v) => typeof v === 'string') });
       }
 
       const art = readArt(root);
@@ -404,9 +404,22 @@ async function main() {
     }
     case 'model': {
       const [action, ...rest] = positional;
+      // A number flag is a whole number in range or an error, never NaN or a cap the bake refuses after a download.
+      const intFlag = (name, min, fallback, { whole = true } = {}) => {
+        if (flags[name] === undefined) return fallback;
+
+        const n = Number(flags[name]);
+
+        if (typeof flags[name] !== 'string' || flags[name].trim() === '' || !Number.isFinite(n) || (whole && !Number.isInteger(n)) || n < min || (!whole && n <= 0)) {
+          throw new Error(`--${name} must be ${whole ? `a whole number, at least ${min}` : 'a number above 0'}.`);
+        }
+
+        return n;
+      };
       const root = projectDir(flags);
       const use = typeof flags.use === 'string' ? flags.use : 'instanced';
-      const cap = typeof flags['max-triangles'] === 'string' ? Number(flags['max-triangles']) : DEFAULT_CAP[use] ?? DEFAULT_CAP.instanced;
+      const maxTriangles = intFlag('max-triangles', 12, null);
+      const cap = maxTriangles ?? DEFAULT_CAP[use] ?? DEFAULT_CAP.instanced;
 
       if (action === 'search') {
         if (rest.length === 0) throw new Error('Usage: forge model search <query...>');
@@ -414,7 +427,7 @@ async function main() {
         const result = await searchModels(rest.join(' '), {
           category: typeof flags.category === 'string' ? flags.category : null,
           maxTriangles: cap,
-          limit: typeof flags.limit === 'string' ? Number(flags.limit) : 12,
+          limit: intFlag('limit', 1, 12),
           only: typeof flags.source === 'string' ? flags.source.split(',') : null,
           style: typeof flags.style === 'string' ? flags.style : (readArt(findProjectRoot())?.style ?? null),
           artMissing: findProjectRoot() !== null && readArt(findProjectRoot()) === null
@@ -427,7 +440,7 @@ async function main() {
 
       if (action === 'generate') {
         const result = typeof flags.resume === 'string'
-          ? await resumeGeneration(root, flags.resume)
+          ? await resumeGeneration(root, flags.resume, { force: flags.force === true })
           : await generateModel(root, {
             image: typeof flags.image === 'string' ? (/^https:\/\//i.test(flags.image) ? flags.image : resolve(flags.image)) : null,
             prompt: typeof flags.prompt === 'string' ? flags.prompt : null,
@@ -435,7 +448,7 @@ async function main() {
             model: typeof flags.model === 'string' ? flags.model : null,
             style: typeof flags.style === 'string' ? flags.style : (readArt(root)?.style ?? null),
             use,
-            maxTriangles: typeof flags['max-triangles'] === 'string' ? Number(flags['max-triangles']) : null,
+            maxTriangles,
             confirm: flags.confirm === true,
             force: flags.force === true
           });
@@ -451,9 +464,9 @@ async function main() {
         const result = await fetchModel(root, rest[0], {
           id: typeof flags.as === 'string' ? flags.as : null,
           use,
-          maxTriangles: typeof flags['max-triangles'] === 'string' ? Number(flags['max-triangles']) : null,
+          maxTriangles,
           resolution: typeof flags.resolution === 'string' ? flags.resolution : null,
-          maxDownloadMb: typeof flags['max-download-mb'] === 'string' ? Number(flags['max-download-mb']) : 200,
+          maxDownloadMb: intFlag('max-download-mb', 0, 200, { whole: false }),
           force: flags.force === true,
           log: (m) => console.error(m)
         });

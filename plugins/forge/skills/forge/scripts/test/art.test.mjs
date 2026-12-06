@@ -92,6 +92,34 @@ test('inspiration (links or names) is kept without duplicates, and the art quest
   run(['art', '--inspiration', 'Alto\'s Odyssey', '--style', 'stylized'], dir);
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'forge.json'), 'utf8')).art.inspiration, ['https://www.artstation.com/artwork/abc', 'A Short Hike', 'Alto\'s Odyssey']);
 
+  run(['art', '--inspiration', 'a short hike', '--inspiration', 'https://www.artstation.com/artwork/abc/'], dir);
+  assert.equal(JSON.parse(readFileSync(join(dir, 'forge.json'), 'utf8')).art.inspiration.length, 3, 'case and a trailing slash make no new entry');
+
+  // An empty answer stores nothing, so it is no answer: the question stays.
+  const empty = project('empty-answer');
+
+  for (const args of [['--notes', ''], ['--inspiration', '   '], ['--inspiration'], ['--notes'], ['--style', '']]) assert.equal(run(['art', ...args], empty).code, 0, args.join(' '));
+  assert.match(directivesOf(empty), /ART_UNSET/);
+
+  // A hand-edited, partial art in forge.json never breaks the session context.
+  const partial = project('partial-art');
+  const blueprint = JSON.parse(readFileSync(join(partial, 'forge.json'), 'utf8'));
+
+  writeFileSync(join(partial, 'forge.json'), JSON.stringify({ ...blueprint, art: { style: 'voxel', references: 'moodboard.png' } }));
+
+  const context = run(['context'], partial);
+
+  assert.equal(context.code, 0, context.err);
+  assert.match(context.out, /Art: voxel · 0 reference/);
+  assert.doesNotMatch(context.out, /ART_UNSET/);
+
+  // One missing file: nothing copied.
+  const refs = project('refs-atomic');
+
+  writeFileSync(join(refs, 'good.png'), 'png');
+  assert.notEqual(run(['art', 'add', join(refs, 'good.png'), join(refs, 'missing.png')], refs).code, 0);
+  assert.ok(!existsSync(join(refs, 'art', 'references', 'good.png')));
+
   const none = project('none-yet');
 
   assert.equal(run(['art', '--notes', 'no references yet'], none).code, 0);

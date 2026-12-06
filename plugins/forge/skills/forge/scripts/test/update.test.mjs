@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -11,7 +11,7 @@ import { pluginVersion, SKILL_DIR } from '../lib/paths.mjs';
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), '..', 'cli.mjs');
 const REPO = resolve(SKILL_DIR, '..', '..', '..', '..');
-const GIT_UPDATE = `git -C "${REPO}" pull --ff-only`;
+const GIT_UPDATE = `git -C '${REPO}' pull --ff-only`;
 const sandbox = mkdtempSync(join(process.env.THREE_EZ_FORGE_TEST_TMP ?? tmpdir(), 'forge-update-test-'));
 const served = { version: '9.0.0', hang: false };
 const notes = (version) => `https://github.com/luigidenora/threeforge/releases/tag/v${version}`;
@@ -70,12 +70,19 @@ test('the latest release counts, not main: drafts and stray tags are ignored, pr
     { tag_name: 'v2.0.0', html_url: notes('2.0.0'), draft: true },
     { tag_name: 'forge--v1.0.2-rc.1', html_url: 'http://evil.example/x', prerelease: true },
     { tag_name: 'nightly', html_url: notes('nightly') },
+    { tag_name: 'v1.0.3', html_url: 'https://github.com.evil.example/r', prerelease: true },
+    { tag_name: 'v1.0.4-rc.1', html_url: 'http://github.com/r', prerelease: false },
+    { tag_name: 'xv9.0.0', html_url: notes('9.0.0') },
+    { tag_name: 'v9.0.0x', html_url: notes('9.0.0') },
     null
   ]);
 
-  assert.deepEqual(releases.map((r) => r.version), ['1.1.0-beta.1', '1.0.2-rc.1', '1.0.1']);
-  assert.equal(releases[1].url, null, 'only a github.com link is passed on');
-  assert.deepEqual(latestRelease(releases, '1.0.0'), { version: '1.0.1', url: notes('1.0.1'), prerelease: false }, 'a stable install hears only of stable releases');
+  assert.deepEqual(releases.map((r) => r.version), ['1.1.0-beta.1', '1.0.4-rc.1', '1.0.3', '1.0.2-rc.1', '1.0.1']);
+  assert.equal(releases[3].url, null, 'only a github.com link is passed on');
+  assert.equal(releases[2].url, null, 'a look-alike host is not github.com');
+  assert.equal(releases[1].url, null, 'nor plain http');
+  assert.deepEqual(latestRelease(releases, '1.0.0'), { version: '1.0.1', url: notes('1.0.1'), prerelease: false }, 'a stable install hears only of stable releases: marked prerelease (1.0.3) or named one (1.0.4-rc.1)');
+  assert.equal(latestRelease([null, { url: 'x' }, ...releases], '1.0.0').version, '1.0.1', 'a corrupt cached entry is skipped');
   assert.equal(latestRelease(releases, '1.0.0-rc.1').version, '1.1.0-beta.1', 'a prerelease install hears of every newer release');
   assert.equal(parseReleases({ message: 'API rate limit exceeded' }), null);
 });
@@ -89,6 +96,21 @@ test('the update command follows how forge was installed', () => {
   assert.equal(updateCommand(SKILL_DIR, {}), GIT_UPDATE, 'a checkout is named by path: the agent stands in the user\'s project, not here');
   assert.equal(installKind(SKILL_DIR, { CLAUDE_PLUGIN_ROOT: resolve(SKILL_DIR, '..', '..') }), 'claude', 'a plugin loaded from a clone is still the harness\'s');
   assert.match(UPDATE_COMMANDS.claude, /claude plugin update forge@three\.ez/, 'refreshing the marketplace alone does not update the plugin');
+  assert.equal(UPDATE_COMMANDS.codex, 'codex plugin marketplace upgrade three-ez && codex plugin add forge@three-ez');
+  assert.equal(UPDATE_COMMANDS.skills, 'npx skills update forge');
+
+  // The agent runs the command as written: a checkout path is never expanded by the shell.
+  const odd = join(sandbox, `it's $(touch pwned) \`x\``);
+
+  mkdirSync(join(odd, '.git'), { recursive: true });
+  mkdirSync(join(odd, 'plugins', 'forge', '.claude-plugin'), { recursive: true });
+  mkdirSync(join(odd, 'plugins', 'forge', 'skills', 'forge'), { recursive: true });
+
+  const command = updateCommand(join(odd, 'plugins', 'forge', 'skills', 'forge'), {});
+  const words = spawnSync('sh', ['-c', command.replace(/^git /, "printf '%s\\n' ")], { cwd: sandbox, encoding: 'utf8' }).stdout.split('\n');
+
+  assert.deepEqual(words.slice(0, 4), ['-C', odd, 'pull', '--ff-only'], command);
+  assert.ok(!existsSync(join(sandbox, 'pwned')));
 });
 
 test('the check stays off when the user, CI or a test run says so; only an explicit URL turns it on', () => {
@@ -131,6 +153,13 @@ test('a newer version is announced once, with the command, and GitHub is asked a
 
   const file = join(sandbox, 'once', 'update-check.json');
   const cache = JSON.parse(readFileSync(file, 'utf8'));
+
+  writeFileSync(file, JSON.stringify({ ...cache, lastCheck: Date.now() - 23 * 3600 * 1000, notifiedAt: Date.now() - 6 * 24 * 3600 * 1000 }));
+
+  const later = await forge(['context'], { cache: 'once' });
+
+  assert.doesNotMatch(later.out, /UPDATE_AVAILABLE/, 'not again within the week');
+  assert.equal(requests, 1, 'not asked again within the day');
 
   writeFileSync(file, JSON.stringify({ ...cache, lastCheck: Date.now() - 25 * 3600 * 1000, notifiedAt: Date.now() - 8 * 24 * 3600 * 1000 }));
 
@@ -176,6 +205,56 @@ test('offline or slow GitHub never holds the session start: the context prints a
 
   assert.match(quick.out, /UPDATE_AVAILABLE/);
   assert.ok(quick.ms < 2500, `a prompt answer must not keep the process alive: ${quick.ms} ms`);
+});
+
+test('a corrupt or read-only cache never breaks the session and never repeats the notice', async () => {
+  served.hang = false;
+  served.version = '9.0.0';
+  mkdirSync(join(sandbox, 'corrupt'), { recursive: true });
+  for (const text of ['null', '5', '"x"', '[1]', `{"lastCheck":${Date.now()},"releases":[null,{"url":1}]}`]) {
+    writeFileSync(join(sandbox, 'corrupt', 'update-check.json'), text);
+
+    const run = await forge(['context'], { cache: 'corrupt' });
+
+    assert.equal(run.code, 0, text);
+    assert.match(run.out, /Directives: /, text);
+  }
+
+  if (process.getuid?.() === 0) return; // root writes anywhere
+
+  const locked = join(sandbox, 'locked');
+
+  mkdirSync(locked, { recursive: true });
+  chmodSync(locked, 0o500);
+  requests = 0;
+  for (let i = 0; i < 2; i++) assert.doesNotMatch((await forge(['context'], { cache: 'locked' })).out, /UPDATE_AVAILABLE/, 'a cache that cannot remember the notice never shows it');
+  assert.equal(requests, 0, 'nor asks GitHub every session');
+  chmodSync(locked, 0o700);
+});
+
+const canUnshare = spawnSync('unshare', ['-rnm', 'true']).status === 0;
+
+test('a DNS server that never answers does not hold the session past a second or two', { skip: !canUnshare && 'needs unshare -rnm' }, () => {
+  // Loopback only, the resolver pointed at a UDP socket that reads and never replies: a dead VPN or upstream DNS.
+  const dir = join(sandbox, 'dns');
+
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'resolv.conf'), 'nameserver 127.0.0.1\n');
+  writeFileSync(join(dir, 'nsswitch.conf'), 'hosts: files dns\n');
+  writeFileSync(join(dir, 'sink.mjs'), "import { createSocket } from 'node:dgram'; createSocket('udp4').on('message', () => {}).bind(53, '127.0.0.1');\n");
+
+  const script = [
+    'ip link set lo up',
+    `mount --bind ${join(dir, 'resolv.conf')} /etc/resolv.conf`,
+    `mount --bind ${join(dir, 'nsswitch.conf')} /etc/nsswitch.conf`,
+    `${process.execPath} ${join(dir, 'sink.mjs')} & sleep 0.3`,
+    `start=$(date +%s%N); ${process.execPath} ${CLI} context > /dev/null; echo $(( ($(date +%s%N) - start) / 1000000 ))`
+  ].join('; ');
+  const env = { ...process.env, THREE_EZ_FORGE_CONFIG_DIR: join(dir, 'config'), THREE_EZ_FORGE_CACHE_DIR: join(dir, 'cache'), THREE_EZ_FORGE_UPDATE_URL: 'https://api.github.com/repos/luigidenora/threeforge/releases' };
+  const r = spawnSync('unshare', ['-rnm', 'sh', '-c', script], { cwd: sandbox, env, encoding: 'utf8', timeout: 30000 });
+  const ms = Number(r.stdout.trim().split('\n').at(-1));
+
+  assert.ok(ms > 0 && ms < 3000, `the context took ${ms} ms with a silent DNS server: ${r.stderr}`);
 });
 
 test('the SessionStart hook carries the notice; edits and stops never ask GitHub', async () => {

@@ -190,6 +190,19 @@ const STYLE_WORDS = { lowpoly: ['low-poly', 'lowpoly', 'low poly', 'flat'], styl
 /** Query words worth matching: lower case, three letters or more, plural s dropped. */
 const queryWords = (query) => String(query).toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3).map((w) => (w.length > 3 ? w.replace(/s$/, '') : w));
 
+// A query word matches a word that starts or ends with it ("tree" in "trees", "boat" in "rowboat"), never one that
+// merely contains it ("tree" in "street").
+const wordsOf = (text) => String(text ?? '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+const hits = (textWords, w) => textWords.some((t) => t.startsWith(w) || t.endsWith(w));
+
+/** Query words in the name (2 each) or the tags (1 each), averaged; 0 when none matches. */
+function wordScore(row, words) {
+  const name = wordsOf(row.name);
+  const tags = wordsOf((row.categories ?? []).join(' '));
+
+  return words.length === 0 ? 0 : words.reduce((sum, w) => sum + (hits(name, w) ? 2 : hits(tags, w) ? 1 : 0), 0) / words.length;
+}
+
 /**
  * How well a row fits: query words in the name (twice as much as in tags), a penalty for heavy reductions, and the
  * project style (a row or source of that style gains, a known other style loses). Comparable across sources.
@@ -197,7 +210,7 @@ const queryWords = (query) => String(query).toLowerCase().split(/[^a-z0-9]+/).fi
 function relevance(row, words, style, sourceStyles) {
   const name = String(row.name ?? '').toLowerCase();
   const tags = (row.categories ?? []).join(' ').toLowerCase();
-  let score = words.length === 0 ? 0 : words.reduce((sum, w) => sum + (name.includes(w) ? 2 : tags.includes(w) ? 1 : 0), 0) / words.length;
+  let score = wordScore(row, words);
 
   if (row.reduction > 1) score -= Math.min(1, Math.log10(row.reduction) / 2);
   if (style !== null) {
@@ -249,6 +262,10 @@ export async function searchModels(query, { category = null, maxTriangles = DEFA
         continue;
       }
 
+      // A semantic search answers every query with its nearest models: a row that shares no word with the query is
+      // not a match, so a query with no model says so instead of listing unrelated ones.
+      if (source.module.semantic === true && words.length > 0 && wordScore(row, words) === 0) continue;
+
       const ranked = { ...row, provider: source.id, ref: `${source.id}:${row.id}`, reduction: typeof row.polycount === 'number' && row.polycount > maxTriangles ? Math.round((row.polycount / maxTriangles) * 10) / 10 : 1 };
 
       found.push({ ...ranked, score: relevance(ranked, words, wanted, source.module.styles), order: found.length });
@@ -292,6 +309,8 @@ function safeRelative(path) {
  */
 export async function fetchModel(root, ref, { id = null, use = 'instanced', maxTriangles = null, resolution = null, maxDownloadMb = 200, force = false, log = () => {} } = {}) {
   if (!USES.includes(use)) throw new Error(`--use must be one of ${USES.join(', ')}.`);
+  // The bake refuses a cap under 12 triangles: refused here, before anything is downloaded (the MCP tool comes here too).
+  if (maxTriangles !== null && !(Number.isInteger(maxTriangles) && maxTriangles >= 12)) throw new Error('--max-triangles must be a whole number, at least 12.');
 
   const [providerId, slug] = ref.includes(':') ? [ref.slice(0, ref.indexOf(':')), ref.slice(ref.indexOf(':') + 1)] : ['polyhaven', ref];
   const { config, rows } = await listSources();
