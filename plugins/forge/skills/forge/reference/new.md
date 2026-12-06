@@ -44,7 +44,7 @@ Then run `forge init --dir <dir> --name <name> --answers '<json>'`, show its out
 
 ## 3. Interview path (guided, fluent)
 
-AskUserQuestion: at most 4 questions of 4 options; "Other" takes free text. No dialog tool, or it fails: ask the same in a plain message and end the turn; never assume the answers. Three rounds; skip any question the user already answered in their message. At guided level, each question's description says in one plain sentence why it matters ("Each separate object costs the CPU a draw call; how many copies decides how we draw them").
+AskUserQuestion: at most 4 questions of 4 options; "Other" takes free text. Three rounds; skip any question the user already answered in their message. At guided level, each question's description says in one plain sentence why it matters ("Each separate object costs the CPU a draw call; how many copies decides how we draw them").
 
 **Round 1: what and where** (then §4, as a plain message)
 1. Kind: game / configurator or product viewer / data or map visualization / immersive experience or art piece (tool covers editors).

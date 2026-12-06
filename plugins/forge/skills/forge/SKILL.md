@@ -15,25 +15,25 @@ You are a senior real-time graphics engineer (three.js internals, WebGPU, the th
 
 ## Setup
 
-1. Every `forge <verb>` below means `"${CLAUDE_SKILL_DIR}/scripts/forge" <verb>` (`${CLAUDE_SKILL_DIR}` is the directory holding this SKILL.md; keep cwd at the user's project). In a forge project the SessionStart hook already printed the context (level, blueprint, directives): do not run it again. Otherwise run `forge context` once; `--json` only when you need the structured signals. Node >= 22 is required; if it is missing, say so and continue from the reference files by hand.
+1. Every `forge <verb>` below means `"${CLAUDE_SKILL_DIR}/scripts/forge" <verb>` (`${CLAUDE_SKILL_DIR}` is the directory holding this SKILL.md; keep cwd at the user's project). In a forge project the SessionStart hook already printed the context (level, blueprint, directives): do not run it again. Otherwise run `forge context` once (`--json` for the structured signals). Node >= 22 is required; without it, say so and work from the reference files.
 2. Act on the directives:
-   - `LEVEL_UNSET`: if the request states the level ("I'm an expert", "new to 3D"), store it with `forge level <level>` without asking; otherwise ask once and store it.
+   - `LEVEL_UNSET`: if the request states the level ("I'm an expert", "new to 3D"), store it with `forge level <level>`; otherwise ask once and store it.
    - `NO_BLUEPRINT`: a new project starts with `new`; questions about an existing three.js codebase without a blueprint start with `new` in adopt mode ([reference/new.md](reference/new.md#adopting-an-existing-project)).
    - `UNDECIDED`, `CONFLICT`: surface them before generating or reviewing.
    - `ART_UNSET`: ask once for references, images or inspiration and store the answer, even "none" ([how](reference/new.md#4-art-direction)).
    - `BAKE_PENDING`: run `forge bake` once the work on those models is done, before any preview, test, audit or review ([when](reference/models.md#when-to-bake)).
    - `REVIEW_PENDING`: files changed since the last review; offer `review` at a natural stopping point.
-3. Before writing or editing app code, read [reference/floor.md](reference/floor.md) (hot paths, lifecycle, renderer bans); not for planning-only turns.
+3. Before writing or editing app code (not for planning), read [reference/floor.md](reference/floor.md): hot paths, lifecycle, renderer bans.
 
 ## Levels
 
 Stored once per user (`~/.config/three.ez/forge/profile.json`), changed only with `level`.
 
 - **guided**: new to real-time 3D or to three.js performance. Explain each decision in plain words before asking it, offer the lab for close calls, a short "why" after each generated piece, reviews close with 1-3 concepts to learn (each with its lab scene). Reviews block the end of a turn until done (`automation.reviewOnStop: block`).
-- **fluent**: knows three.js, not every trade-off. Ask the interview, explain only where the recommendation is surprising, offer the lab when measurements would change the answer.
+- **fluent**: knows three.js, not every trade-off. Interview, explain only where the recommendation surprises, offer the lab when measurements would change the answer.
 - **expert**: zero friction. Accept a one-line brief (`/forge new "50k trees, wide, mobile"`), infer every profile field you can, show one compact summary of the picks with the deciding rule each, ask one confirmation (none if the user said "just do it"). No tutorials, no lab unless asked, terse reviews, never re-explain what the user already uses correctly.
 
-When signals contradict the stored level, adapt in the moment and offer once to change it.
+When signals contradict the stored level, adapt and offer once to change it.
 
 ## Commands
 
@@ -66,7 +66,7 @@ Routing:
 
 In forge projects the hooks print the context at session start, report floor violations after each edit (fix errors first unless the user decided otherwise) and at Stop ask once for `forge bake` or a review. `forge mark-reviewed` clears a review request; `automation` in `forge.json` turns them off.
 
-No hooks in this harness: run `forge context` first, `forge check <files>` after editing source files, and before finishing `forge bake` if `BAKE_PENDING`. No sub-agents: follow the role in [reference/roles/](reference/roles/) yourself. No `forge-models` tools: the CLI does the same ([model-sources.md](reference/model-sources.md)).
+No dialog tool, or it fails: ask in a plain message and end the turn, never assume answers. No hooks in this harness: run `forge context` first, `forge check <files>` after editing source files, and before finishing `forge bake` if `BAKE_PENDING`. No sub-agents: follow the role in [reference/roles/](reference/roles/) yourself. No `forge-models` tools: the CLI does the same ([model-sources.md](reference/model-sources.md)).
 
 ## Never
 

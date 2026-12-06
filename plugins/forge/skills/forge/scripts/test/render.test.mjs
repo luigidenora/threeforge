@@ -34,6 +34,9 @@ test('the skill text stays within its budgets', () => {
 
   assert.ok(description.length > 0 && description.length <= BUDGET.description, `description: ${description.length} > ${BUDGET.description} characters`);
   assert.ok(bytes(skill) <= BUDGET.skill, `SKILL.md: ${bytes(skill)} > ${BUDGET.skill} B`);
+  // Read in every session, not only on /forge new: a failed dialog never turns into assumed answers.
+  assert.match(skill, /No dialog tool, or it fails: ask in a plain message and end the turn, never assume answers\./);
+  for (const directive of ['LEVEL_UNSET', 'NO_BLUEPRINT', 'UNDECIDED', 'CONFLICT', 'ART_UNSET', 'BAKE_PENDING', 'REVIEW_PENDING']) assert.ok(skill.includes(`\`${directive}\``), `SKILL.md says what to do with ${directive}`);
 
   for (const file of readdirSync(join(SKILL, 'reference')).filter((f) => f.endsWith('.md'))) {
     const size = statSync(join(SKILL, 'reference', file)).size;
