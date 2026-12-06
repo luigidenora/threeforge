@@ -1,6 +1,6 @@
 # QA before releases
 
-The release gate for forge. Run it before tagging a version or publishing the marketplace entry. It does not prove
+The release gate for forge. Run it on the release commit, before main moves (CI tags and publishes after). It does not prove
 every path; it exercises the ones that regress: what the agent is told, what the CLI and the bake produce, and what
 an agent actually does with them.
 
@@ -71,7 +71,7 @@ publishes it; forge's update notice announces it once CI has written the GitHub 
 `tools/ci/release.mjs`:
 
 1. On the release branch, write what changed under `## Unreleased` in `plugins/forge/CHANGELOG.md` (the release
-   notes), then `npm run release -- bump <version>`: every version file, the README link and the changelog heading
+   notes) and commit it, then `npm run release -- bump <version>` (it refuses a dirty tree): every version file, the README link and the changelog heading
    follow, in one commit `Release forge <version>`.
 2. Run this gate on that commit; commit `qa/<version>.md`. After the release commit only the QA report, the
    changelog and the READMEs may change, or step 3 refuses.

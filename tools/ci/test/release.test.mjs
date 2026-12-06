@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { bump, ciPlan, currentVersion, toMain, versions } from '../release.mjs';
+import { bump, ciPlan, cli, currentVersion, releasedVersions, toMain, versions } from '../release.mjs';
 
 // Every git call here, ours and the script's, ignores the user's git config and hooks.
 Object.assign(process.env, {
@@ -160,6 +160,9 @@ test('CI publishes a new version once, with its notes, and raises the alarm on c
   bump(dir, '0.1.0-alpha.3');
   assert.throws(() => ciPlan(dir), /reached main without plugins\/forge\/qa\/0\.1\.0-alpha\.3\.md/);
   write(dir, 'plugins/forge/qa/0.1.0-alpha.3.md', '# QA\n');
+  assert.throws(() => ciPlan(dir), /reached main without/, 'a report on disk but not committed is no report');
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-q', '-m', 'QA report');
 
   const plan = ciPlan(dir);
 
@@ -168,4 +171,117 @@ test('CI publishes a new version once, with its notes, and raises the alarm on c
   assert.match(plan.notes, /^A new thing\.\n\nQA report: \[plugins\/forge\/qa\/0\.1\.0-alpha\.3\.md\]\(https:\/\/github\.com\/[^)]+\/blob\/v0\.1\.0-alpha\.3\/plugins\/forge\/qa\/0\.1\.0-alpha\.3\.md\)/);
   assert.match(plan.notes, /claude plugin update forge@three\.ez/);
   assert.match(plan.notes, /npx skills add luigidenora\/threeforge/);
+  assert.match(plan.notes, /codex plugin marketplace upgrade three-ez/);
+  assert.match(plan.notes, /npx skills update forge/);
+
+  // The command line release.yml parses.
+  const notesFile = join(dir, 'notes.md');
+
+  assert.equal(cli(dir, ['ci', '--notes', notesFile]), 'version=0.1.0-alpha.3\npublish=true\nprerelease=true');
+  assert.equal(readFileSync(notesFile, 'utf8'), plan.notes);
+
+  // Main moved by a merge that skipped `release main`: CI runs the same gate and refuses what QA did not test.
+  write(dir, 'plugins/forge/skills/forge/SKILL.md', `${readFileSync(join(dir, 'plugins/forge/skills/forge/SKILL.md'), 'utf8')}after QA\n`);
+  git(dir, 'commit', '-q', '-am', 'After QA');
+  assert.throws(() => ciPlan(dir), /Changed after the release commit/);
+});
+
+test('the gate reads what is committed, not the working tree, and every shipped path counts', () => {
+  const dir = repo();
+
+  write(dir, 'plugins/forge/skills/forge/reference/guide.md', '# guide\n\nA long enough reference text, so git would call a move of it a rename.\n');
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-q', '-m', 'A reference');
+  shipChange(dir);
+  bump(dir, '0.1.0-alpha.3');
+  git(dir, 'push', '-q', 'origin', 'release');
+  write(dir, 'plugins/forge/qa/0.1.0-alpha.3.md', '# QA\n');
+  assert.throws(() => toMain(dir), /No QA report committed/, 'an untracked report is not on main');
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-q', '-m', 'QA report');
+  git(dir, 'push', '-q', 'origin', 'release');
+
+  // The notes heading edited after the release: CI could not find its notes.
+  const changelog = readFileSync(join(dir, 'plugins/forge/CHANGELOG.md'), 'utf8');
+
+  write(dir, 'plugins/forge/CHANGELOG.md', changelog.replace('## 0.1.0-alpha.3', '## 0.1.0-alpha.3 (2026-12-06)'));
+  git(dir, 'commit', '-q', '-am', 'Date the notes');
+  git(dir, 'push', '-q', 'origin', 'release');
+  assert.throws(() => toMain(dir), /has no "## 0\.1\.0-alpha\.3" section/);
+  write(dir, 'plugins/forge/CHANGELOG.md', changelog);
+  assert.throws(() => toMain(dir), /as committed has no "## 0\.1\.0-alpha\.3" section/, 'the fix on disk only is not on main');
+  git(dir, 'commit', '-q', '-am', 'Undate');
+
+  // A shipped file renamed onto the QA report is a deleted shipped file.
+  write(dir, 'plugins/forge/skills/forge/extra.md', 'x\n');
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-q', '-m', 'Extra');
+  assert.throws(() => toMain(dir), /extra\.md/);
+  git(dir, 'reset', '-q', '--hard', 'HEAD~1');
+  git(dir, 'rm', '-q', 'plugins/forge/qa/0.1.0-alpha.3.md');
+  git(dir, 'mv', 'plugins/forge/skills/forge/reference/guide.md', 'plugins/forge/qa/0.1.0-alpha.3.md');
+  git(dir, 'commit', '-q', '-m', 'Sneaky rename');
+  git(dir, 'push', '-q', 'origin', 'release');
+  assert.throws(() => toMain(dir), /Changed after the release commit.*guide\.md/);
+
+  // What the marketplaces install beyond skills/: the plugin's .mcp.json, and .gitattributes.
+  for (const path of ['plugins/forge/.mcp.json', '.gitattributes']) {
+    const released = repo();
+
+    write(released, path, '{}\n');
+    git(released, 'add', '-A');
+    git(released, 'commit', '-q', '-m', `Change ${path}`);
+    assert.throws(() => ciPlan(released), new RegExp(`ships changes under the released version .*${path.replace(/\./g, '\\.')}`), path);
+  }
+});
+
+test('bump writes only what it checked: odd JSON, a second plugin, fenced headings, strict versions', () => {
+  const dir = repo();
+
+  write(dir, '.claude-plugin/marketplace.json', '{"name":"three.ez","plugins":[{"version":"0.1.0-alpha.2","name":"forge","source":"./plugins/forge"},{"name":"other","version":"0.1.0-alpha.2"}]}\n');
+  write(dir, 'plugins/forge/.claude-plugin/plugin.json', '{"name":"forge","author":{"name":"a","version":"9"},"version" : "0.1.0-alpha.2"}\n');
+  git(dir, 'commit', '-q', '-am', 'Odd JSON');
+  shipChange(dir, '```md\n## Unreleased\n```\n\n## Unreleased\n\nThe real notes.\n\n');
+  for (const bad of ['00.2.0', '0.2.0-01', 'v0.2.0', '0.2.0+build']) assert.throws(() => bump(dir, bad), /Usage/, bad);
+
+  // A nested "version" before the top-level one: refused, and nothing written.
+  assert.throws(() => bump(dir, '0.1.0-alpha.3'), /Could not set the version in plugins\/forge\/\.claude-plugin\/plugin\.json safely/);
+  assert.equal(git(dir, 'status', '--porcelain'), '', 'a refused bump writes nothing');
+  write(dir, 'plugins/forge/.claude-plugin/plugin.json', '{"name":"forge","version" : "0.1.0-alpha.2","author":{"name":"a","version":"9"}}\n');
+  git(dir, 'commit', '-q', '-am', 'Top-level version first');
+  bump(dir, '0.1.0-alpha.3');
+
+  const market = JSON.parse(readFileSync(join(dir, '.claude-plugin/marketplace.json'), 'utf8'));
+
+  assert.equal(market.plugins.find((p) => p.name === 'forge').version, '0.1.0-alpha.3');
+  assert.equal(market.plugins.find((p) => p.name === 'other').version, '0.1.0-alpha.2', 'the other plugin is left alone');
+
+  const plugin = JSON.parse(readFileSync(join(dir, 'plugins/forge/.claude-plugin/plugin.json'), 'utf8'));
+
+  assert.equal(plugin.version, '0.1.0-alpha.3');
+  assert.equal(plugin.author.version, '9');
+
+  const changelog = readFileSync(join(dir, 'plugins/forge/CHANGELOG.md'), 'utf8');
+
+  assert.match(changelog, /```md\n## Unreleased\n```/, 'a heading inside a code block is text');
+  assert.match(changelog, /## 0\.1\.0-alpha\.3\n\nThe real notes\./);
+});
+
+test('a hand-set "v" version, a stable release, and tags in semver order', () => {
+  const dir = repo('0.9.0');
+
+  assert.equal(currentVersion(dir), '0.9.0');
+  shipChange(dir);
+  bump(dir, '1.0.0');
+  write(dir, 'plugins/forge/qa/1.0.0.md', '# QA\n');
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-q', '-m', 'QA');
+  assert.equal(ciPlan(dir).prerelease, false, 'a stable version is a stable release');
+  for (const tag of ['v0.9.0-alpha.9', 'v0.9.0-alpha.10', 'v0.10.0-rc.1']) git(dir, 'tag', tag);
+  assert.deepEqual(releasedVersions(dir).slice(0, 3), ['0.10.0-rc.1', '0.9.0', '0.9.0-alpha.10']);
+
+  for (const f of ['plugins/forge/.claude-plugin/plugin.json', 'package.json']) write(dir, f, readFileSync(join(dir, f), 'utf8').replace('"1.0.0"', '"v1.0.0"'));
+  write(dir, 'plugins/forge/skills/forge/SKILL.md', readFileSync(join(dir, 'plugins/forge/skills/forge/SKILL.md'), 'utf8').replace('version: 1.0.0', 'version: v1.0.0'));
+  write(dir, '.claude-plugin/marketplace.json', readFileSync(join(dir, '.claude-plugin/marketplace.json'), 'utf8').replace('"1.0.0"', '"v1.0.0"'));
+  assert.throws(() => currentVersion(dir), /not plain semver/);
 });
