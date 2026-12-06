@@ -11,7 +11,7 @@
     {
       "name": "forge",
       "description": "Decide, scaffold, review and teach three.js / WebGPU apps with a local lab that measures the trade-offs.",
-      "version": "0.1.0-alpha.3",
+      "version": "0.1.0-alpha.4",
       "source": "./plugins/forge",
       "category": "development",
       "tags": [

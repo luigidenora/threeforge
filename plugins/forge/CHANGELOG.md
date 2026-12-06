@@ -3,7 +3,7 @@
 Newest first. `## Unreleased` collects what changes until `npm run release -- bump <version>` turns it into that
 version's section; CI publishes the section as the release notes (tools/ci/release.mjs).
 
-## Unreleased
+## 0.1.0-alpha.4
 
 ### Fixed
 - When the question dialog is missing or fails (a non-interactive run, a harness without one), forge asks the same
