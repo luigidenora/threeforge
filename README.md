@@ -2,7 +2,7 @@
 
 Plugins that make AI coding agents good at three.js / WebGPU. The first one is **forge**: describe the 3D app you want, and your agent picks the right techniques with evidence, generates a solid TypeScript project on the [three.ez](https://www.npmjs.com/org/three.ez) libraries, finds or makes the 3D models, and reviews and tests what it builds.
 
-Works in Claude Code, Codex and any agent that reads skills (opencode, Cursor, Gemini CLI, Amp, Copilot CLI...). **Alpha**: [0.1.0-alpha.2](https://github.com/luigidenora/threeforge/releases/tag/v0.1.0-alpha.2).
+Works in Claude Code, Codex and any agent that reads skills (opencode, Cursor, Gemini CLI, Amp, Copilot CLI...). **Alpha**: [0.1.0-alpha.3](https://github.com/luigidenora/threeforge/releases/tag/v0.1.0-alpha.3).
 
 ## What forge does for you
 

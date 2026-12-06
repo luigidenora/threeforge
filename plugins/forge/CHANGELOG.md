@@ -3,7 +3,7 @@
 Newest first. `## Unreleased` collects what changes until `npm run release -- bump <version>` turns it into that
 version's section; CI publishes the section as the release notes (tools/ci/release.mjs).
 
-## Unreleased
+## 0.1.0-alpha.3
 
 Models in your project's style: more libraries, art direction kept in the project, and a model generated from a
 picture when nothing fits.

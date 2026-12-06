@@ -1,7 +1,7 @@
 ---
 name: forge
 description: "Use for three.js / WebGPU apps: decide renderer, instancing, culling, LOD, BVH vs physics (a lab measures them), scaffold a TypeScript project, find or make models and bake them to glb, review, test, audit, teach."
-version: 0.1.0-alpha.2
+version: 0.1.0-alpha.3
 user-invocable: true
 argument-hint: "[new · explore · decide · scaffold · add · model · bake · review · test · audit · judge · teach · level · doctor]"
 license: MIT
