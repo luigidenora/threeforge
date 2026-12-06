@@ -285,3 +285,37 @@ test('a hand-set "v" version, a stable release, and tags in semver order', () =>
   write(dir, '.claude-plugin/marketplace.json', readFileSync(join(dir, '.claude-plugin/marketplace.json'), 'utf8').replace('"1.0.0"', '"v1.0.0"'));
   assert.throws(() => currentVersion(dir), /not plain semver/);
 });
+
+test('docs and tooling reach main without a new version, only while nothing that ships changed', () => {
+  const dir = repo();
+
+  write(dir, 'README.md', 'A clearer README.\n');
+  write(dir, 'tools/evals/run.mjs', '// a runner fix\n');
+  write(dir, 'docs/images/lab.png', 'png');
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-q', '-m', 'Docs and tooling');
+  assert.throws(() => toMain(dir), /Push this branch first/);
+  git(dir, 'push', '-q', 'origin', 'release');
+  assert.match(toMain(dir), /docs and tooling only, forge stays 0\.1\.0-alpha\.2 .*CI tags nothing/);
+  assert.equal(git(dir, 'rev-parse', 'main'), git(dir, 'rev-parse', 'HEAD'));
+  assert.deepEqual(ciPlan(dir), { version: '0.1.0-alpha.2', publish: false }, 'CI on that main: no tag, no alarm');
+
+  shipChange(dir, null);
+  git(dir, 'push', '-q', 'origin', 'release');
+  assert.throws(() => toMain(dir), /0\.1\.0-alpha\.2 is already released and what ships changed since \(plugins\/forge\/skills\/forge\/SKILL\.md\): bump first/);
+});
+
+test('a docs-only move still needs the published main in the branch', () => {
+  const dir = repo();
+
+  git(dir, 'checkout', '-q', 'main');
+  write(dir, 'README.md', 'a fix straight on main\n');
+  git(dir, 'commit', '-q', '-am', 'Hotfix on main');
+  git(dir, 'push', '-q', 'origin', 'main');
+  git(dir, 'reset', '-q', '--hard', 'HEAD~1');
+  git(dir, 'checkout', '-q', 'release');
+  write(dir, 'README.md', 'another README\n');
+  git(dir, 'commit', '-q', '-am', 'Docs');
+  git(dir, 'push', '-q', 'origin', 'release');
+  assert.throws(() => toMain(dir), /origin\/main is not an ancestor of HEAD/);
+});

@@ -188,13 +188,23 @@ function checkRelease(root, version) {
   return release;
 }
 
-/** Step 2, once the branch with the release and its QA report is pushed. Moves only local main. */
+/**
+ * Step 2, once the branch with the release and its QA report is pushed. Moves only local main. With the version
+ * already released and nothing that ships changed since its tag (README, docs, tools), main moves without a new
+ * version: CI publishes nothing (ciPlan), installs stay on the released files.
+ */
 export function toMain(root) {
   const version = currentVersion(root);
   const last = releasedVersions(root)[0] ?? null;
+  let docsOnly = false;
 
-  if (last !== null && compareVersions(version, last) <= 0) throw new Error(`${version} is already released: bump first (npm run release -- bump <version>).`);
-  checkRelease(root, version);
+  if (last !== null && compareVersions(version, last) < 0) throw new Error(`${version} is below the last release ${last}.`);
+  if (last !== null && compareVersions(version, last) === 0) {
+    const shipped = changedSince(root, `v${version}`, SHIPPED);
+
+    if (shipped.length > 0) throw new Error(`${version} is already released and what ships changed since (${shipped.slice(0, 5).join(', ')}): bump first (npm run release -- bump <version>).`);
+    docsOnly = true;
+  } else checkRelease(root, version);
   if (git(root, ['branch', '-r', '--contains', 'HEAD']).out === '') throw new Error('Push this branch first: main must only move to commits already published, so nothing on it is rewritten later.');
   for (const ref of ['main', 'origin/main']) {
     if (!git(root, ['rev-parse', '--verify', '--quiet', ref], { check: false }).ok) continue;
@@ -205,6 +215,8 @@ export function toMain(root) {
 
   if (branch === 'main') throw new Error('Run this from the release branch, not from main.');
   git(root, ['branch', '-f', 'main', 'HEAD']);
+
+  if (docsOnly) return `main now points at ${git(root, ['rev-parse', '--short', 'HEAD']).out}: docs and tooling only, forge stays ${version} (nothing that ships changed since v${version}), so CI tags nothing. Push main to publish it.`;
 
   return `main now points at forge ${version}. Pushing main publishes it: the nightly job does, or git push origin main off-hours. CI then tags v${version} and writes the GitHub release.`;
 }

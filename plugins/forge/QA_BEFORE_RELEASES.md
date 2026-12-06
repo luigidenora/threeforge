@@ -81,6 +81,10 @@ publishes it; forge's update notice announces it once CI has written the GitHub 
 
 The release workflow fails, as an alarm, when main ships changes under a version already released.
 
+Docs and tooling (the READMEs, `docs/`, `tools/`, the eval cases) reach main with no new version: from a pushed branch
+that contains main, `npm run release -- main` moves it when nothing that ships changed since the last tag, and CI
+tags nothing. No QA run is needed for that move.
+
 ## 6. Sign-off
 
 Do not sign off until sections 1–3 passed, or the QA report says which item was not validated and why. Skipped
