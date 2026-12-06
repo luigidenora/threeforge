@@ -2,7 +2,7 @@
 type: regex
 target: last_message
 flags: i
-weight: 2
+weight: 3
 ---
 
-reference|inspiration|moodboard|mood board|storyboard|concept art|ispirazion|immagini
+\b(?:references?(?![/.\w])|inspir\w*|mood ?boards?|storyboards?|concept art|images?|pictures?|riferiment\w*|ispira\w*|immagin\w*)\b

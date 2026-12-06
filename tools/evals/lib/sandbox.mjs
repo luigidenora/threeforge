@@ -6,7 +6,7 @@ import { existsSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-export const MASKED_HOME = ['.claude', '.agents', '.config/opencode', '.local/share/opencode', '.ssh', '.gnupg', '.config/gh', '.aws', '.docker', '.kube', '.password-store'];
+export const MASKED_HOME = ['.claude', '.agents', '.config/three.ez', '.config/opencode', '.local/share/opencode', '.ssh', '.gnupg', '.config/gh', '.aws', '.docker', '.kube', '.password-store'];
 const UNSET = ['XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'XDG_STATE_HOME', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GITHUB_TOKEN', 'GH_TOKEN'];
 
 /**

@@ -20,7 +20,7 @@ Keys are checked against the library and stored only for the user (`~/.config/th
 
 - `forge model sources` lists the libraries and their state; `forge model sources use polyhaven,sketchfab --licenses cc0|cc0,cc-by` chooses them.
 - `forge model login <source>` serves a one-time page on this machine with a password field and prints its link (run it in the background and pass the link on, or let the user run it); the key goes from the page to the user's credentials, so never ask for a key in the chat. `--terminal` asks in a terminal instead (needed over SSH). `forge model logout <source>`.
-- `forge model search <words> [--category trees] [--use instanced|static] [--max-triangles n]`: every enabled source at once; sources heavier than 60× the cap are hidden.
+- `forge model search <words> [--style s] [--category c] [--use ...] [--max-triangles n]`: every enabled source at once; sources heavier than 60× the cap are hidden.
 - `forge model fetch <provider:id> [--as <id>] [--use ...] [--max-triangles n] [--resolution 1k|2k]`: every file checked (HTTPS, safe paths, size cap, md5), `source.json`, `bake.json`, `models/CREDITS.md`; nothing is left behind if a check fails. Then `forge bake <id>`.
 - `forge model credits` rewrites `models/CREDITS.md`.
 

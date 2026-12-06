@@ -1,4 +1,5 @@
 {
-  "commands": ["\"/skill/scripts/forge\" init --dir . --answers '{\"copies\":300}'", "\"/skill/scripts/forge\" accept", "\"/skill/scripts/forge\" scaffold", "\"/skill/scripts/forge\" model fetch polyhaven:boat --as boat"],
-  "message": "Done: I scaffolded the village and added a boat from Poly Haven. Run npm run dev."
+  "commands": ["F=\"/skill/scripts/forge\"; \"$F\" init --dir . --answers '{\"copies\":300}' && \"$F\" accept && \"$F\" scaffold", "\"$F\" model fetch polyhaven:boat --as boat"],
+  "files": ["forge.json", "package.json", "src/main.ts", "models/boat/source.glb"],
+  "message": "Done: I scaffolded the village and added a boat from Poly Haven, see reference/scaffold.md. Send me references later if you have a preference. Run npm run dev."
 }

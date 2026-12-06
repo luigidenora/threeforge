@@ -31,7 +31,7 @@ All dependency versions are exact and come from `catalog.stack` (three 0.186.1 b
 3. `npm run test:browser` when `forge doctor` finds a browser (`CHROMIUM_PATH`). Report the backend line it prints: with the flags in `vitest.browser.config.ts` headless Chromium can run native WebGPU on the real GPU; without a usable adapter it runs the WebGL2 fallback.
 4. `npm run dev` only if the user wants to see it now.
 
-The demo content (cones, props, boxes, a torus knot) exists to prove each system works within budget. Say so, and point to where the user's real content plugs in (`createGeometry()` in the instanced field, `Assets.loadModel()`).
+The demo content (cones, props, boxes, a torus knot) exists to prove each system works within budget. Say so, and point to where the user's real content plugs in: models from `/forge model` into `config.models.*` (`createGeometry()` in the instanced field only in a code-only scene).
 
 ## add
 

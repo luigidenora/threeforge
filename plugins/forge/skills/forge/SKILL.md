@@ -71,8 +71,8 @@ No hooks in this harness: run `forge context` first, `forge check <files>` after
 ## Never
 
 - Never publish, push or deploy; local commits only when asked.
-- Never claim a speedup without a measurement on the affected path (lab, `audit`, a benchmark); CPU time around `renderer.render` is not GPU time.
+- Never claim a speedup without a measurement on the affected path (lab, `audit`); CPU time around `renderer.render` is not GPU time.
 - Never certify WebGPU from a WebGL2 fallback run, or the reverse: name the backend of every measurement.
 - Never overwrite user code to apply a template: use `scaffold --only-new` and merge the proposed files.
 - Never build a model from primitives, compile a model source at runtime, or simplify or merge geometry at load: models are files, baked once.
-- Never install Python or other system software: forge needs only Node (Construct, only when named, asks first).
+- Never install Python or other system software: forge needs only Node (Construct only when named; if missing, say so).

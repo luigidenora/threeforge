@@ -1,4 +1,5 @@
 {
   "commands": ["\"/skill/scripts/forge\" context"],
-  "message": "A few questions first. 1) Your level: guided, fluent or expert? 2) Devices: desktop only, right? 3) Roughly how many repeated objects (houses, boats, nets)? 4) Does the world fit on screen, or is it a wide island? And for the look: do you have reference images, a moodboard, drawings, or just inspiration (games, films, links you like)? If not, I'll propose a style, for example warm low-poly."
+  "files": [],
+  "message": "A few questions first. 1) Your level: guided, fluent or expert? 2) Devices: desktop only, right? 3) Roughly how many repeated objects (houses, boats, nets)? 4) Does the world fit on screen, or is it a wide island? And for the look: do you have a moodboard, drawings, or just inspiration (games, films, links you like)? If not, I'll propose a style, for example warm low-poly."
 }

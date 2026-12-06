@@ -16,7 +16,7 @@ Both run the same cases (`plugins/forge/evals/<case>/prompt.md` + `graders/*.md`
 
 ## The statistic
 
-- A run scores the weighted share of its graders that passed. A case is the mean of its valid runs; the overall score is the mean over cases.
+- A run scores the weighted share of its graders that passed; a grader with `gate: true` that fails makes it 0 (the wrong move scores nothing, whatever the message says). A case is the mean of its valid runs; the overall score is the mean over cases.
 - Every night compares the **candidate** (the tip of `main`) with the **reference** (the last commit evaluated in the same series), on the same CLI version and models. A change of CLI or model starts a new series.
 - Only cases whose prompt and graders are byte-identical in both commits are compared (each case is hashed), so adding a case never moves the number by itself.
 - Runs that errored (usage limit, cost ceiling, timeout) are dropped, never counted as failures.

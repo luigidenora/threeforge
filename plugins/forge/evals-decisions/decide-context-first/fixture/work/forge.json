@@ -20,6 +20,12 @@
     "xr": false,
     "look": "plain"
   },
+  "art": {
+    "style": null,
+    "references": [],
+    "inspiration": [],
+    "notes": "no references yet"
+  },
   "decisions": {},
   "automation": {
     "detectOnEdit": true,

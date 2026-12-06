@@ -41,7 +41,7 @@ function targetText(grader, run) {
 }
 
 export async function grade(grader, run, { judge = null, exec = null } = {}) {
-  const base = { name: grader.name, weight: grader.weight ?? 1 };
+  const base = { name: grader.name, weight: grader.weight ?? 1, ...(grader.gate === true ? { gate: true } : {}) };
 
   switch (grader.type) {
     case 'regex': {
@@ -121,10 +121,15 @@ export async function grade(grader, run, { judge = null, exec = null } = {}) {
 /** opencode tool names → Claude Code's, so a case's tool_used graders read the same under both runners. */
 export const TOOL_ALIASES = { shell: 'Bash', bash: 'Bash', read: 'Read', write: 'Write', edit: 'Edit', glob: 'Glob', grep: 'Grep', skill: 'Skill', webfetch: 'WebFetch', task: 'Task' };
 
-/** A run's score: the weighted mean of its counted graders, a milestone counting its fraction. Null if none counted. */
+/**
+ * A run's score: the weighted mean of its counted graders, a milestone counting its fraction. Null if none counted.
+ * A failed `gate` grader (the wrong move, whatever was said) makes the run 0.
+ */
 export function scoreOf(graders) {
   const counted = graders.filter((g) => g.counted !== false);
   const total = counted.reduce((s, g) => s + g.weight, 0);
+
+  if (total > 0 && counted.some((g) => g.gate === true && !g.passed)) return 0;
 
   return total > 0 ? counted.reduce((s, g) => s + g.weight * (typeof g.score === 'number' ? g.score : g.passed ? 1 : 0), 0) / total : null;
 }

@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { readCase } from '../lib/cases.mjs';
-import { grade } from '../lib/graders.mjs';
+import { grade, scoreOf } from '../lib/graders.mjs';
+import { fromClaudeEval } from '../lib/normalize.mjs';
 import { inWindow, interactiveSessions, isQuotaError } from '../lib/guards.mjs';
 
 const run = {
@@ -60,4 +61,19 @@ test('night window, interactive sessions and quota errors', () => {
   assert.deepEqual(interactiveSessions(ps).map((s) => s.pid), [101, 103]);
   assert.equal(isQuotaError('Claude usage limit reached, resets at 5am'), true);
   assert.equal(isQuotaError('assertion failed'), false);
+});
+
+test('a failed gate grader makes the run 0, whatever else passed', async () => {
+  const run = { tools: [{ alias: 'Bash', input: '{"command":"forge scaffold"}' }], files: ['package.json'], lastMessage: 'Any references?', trace: '' };
+  const graders = [
+    await grade({ name: 'asks', type: 'regex', target: 'last_message', weight: 3, body: 'references' }, run, {}),
+    await grade({ name: 'no-scaffold', type: 'regex', target: 'tools', match: 'not_contains', gate: true, weight: 1, body: 'scaffold' }, run, {})
+  ];
+
+  assert.equal(scoreOf(graders), 0);
+  assert.equal(scoreOf([graders[0], { ...graders[1], passed: true }]), 1);
+
+  const claude = fromClaudeEval({ cases: [{ name: 'c', runs: [{ graders: [{ name: 'asks', passed: true, weight: 3 }, { name: 'no-scaffold', passed: false }] }] }] }, { gates: { c: ['no-scaffold'] } });
+
+  assert.equal(claude.cases.c.runs[0].score, 0, 'the Claude runner applies the same gate');
 });

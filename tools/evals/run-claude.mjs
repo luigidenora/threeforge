@@ -10,6 +10,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { readCase } from './lib/cases.mjs';
 import { loadConfig } from './lib/config.mjs';
 import { inWindow, isQuotaError, runningSessions } from './lib/guards.mjs';
 import { listSeries, logSpend, readRecord, saveRecord, seriesDir, weeklySpend } from './lib/history.mjs';
@@ -143,7 +144,9 @@ for (const { sha, dir, date } of arms) {
   const aggregate = JSON.parse(readFileSync(join(out, 'result.json'), 'utf8'));
   const cases = listCases(join(pluginDir, 'evals'));
   const hashes = Object.fromEntries(Object.entries(cases).map(([name, caseDir]) => [name, caseHash(caseDir)]));
-  const record = fromClaudeEval(aggregate, { hashes, meta: { ...key, commit: sha, commitDate: date, pluginVersion: pluginVersion(pluginDir), judgeModel: settings.judgeModel } });
+  // Gate graders (a wrong move scores 0) are ours: claude plugin eval reports them as plain graders.
+  const gates = Object.fromEntries(Object.entries(cases).map(([name, caseDir]) => [name, readCase(caseDir).graders.filter((g) => g.gate === true).map((g) => g.name)]));
+  const record = fromClaudeEval(aggregate, { hashes, gates, meta: { ...key, commit: sha, commitDate: date, pluginVersion: pluginVersion(pluginDir), judgeModel: settings.judgeModel } });
 
   const check = validity(record, gate);
 
