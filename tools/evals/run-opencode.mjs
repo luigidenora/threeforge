@@ -9,9 +9,9 @@
 //
 // Read AGENTS.md (Testing) first: decision cases, oracle checks, the validity gate and the efficiency track.
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, relative } from 'node:path';
+import { basename, join, relative } from 'node:path';
 import { readCase } from './lib/cases.mjs';
 import { loadConfig } from './lib/config.mjs';
 import { grade, scoreOf, TOOL_ALIASES } from './lib/graders.mjs';
@@ -20,6 +20,7 @@ import { listSeries, readRecord, saveRecord, seriesDir } from './lib/history.mjs
 import { caseHash, FORMAT, listCases } from './lib/normalize.mjs';
 import { comparisonMarkdown } from './lib/report.mjs';
 import { hasUsableBaseline, usable, validity } from './lib/stats.mjs';
+import { sandboxArgs } from './lib/sandbox.mjs';
 import { pluginVersion, resolveArm } from './lib/worktree.mjs';
 
 function parseArgs(argv) {
@@ -60,26 +61,20 @@ const opencodeVersion = spawnSync('opencode', ['--version'], { encoding: 'utf8' 
 const key = { runner: 'opencode', plugin, cli: opencodeVersion.replace(/^opencode\s+/i, 'opencode '), model: settings.model };
 const cacheRoot = join(process.env.XDG_CACHE_HOME ?? join(HOME, '.cache'), 'three.ez', 'evals', 'opencode');
 const forgeCache = join(process.env.XDG_CACHE_HOME ?? join(HOME, '.cache'), 'three.ez', 'forge');
-// Your own agent setup, keys and credentials: hidden from every run.
-const MASKED = ['.claude', '.agents', '.config/opencode', '.local/share/opencode', '.ssh', '.gnupg', '.config/gh', '.aws', '.docker', '.kube', '.password-store'].map((p) => join(HOME, p)).filter((p) => existsSync(p));
+// What a session must not read: the checkout and every worktree of this repo (the eval worktrees hold the graders
+// and the good/bad examples), the other runs and the eval history. Your agent setup and keys are masked as well.
+const repoRoot = join(import.meta.dirname, '..', '..');
+const worktrees = (spawnSync('git', ['-C', repoRoot, 'worktree', 'list', '--porcelain'], { encoding: 'utf8' }).stdout ?? '')
+  .split('\n')
+  .filter((line) => line.startsWith('worktree '))
+  .map((line) => line.slice('worktree '.length));
+const HIDDEN = [repoRoot, ...worktrees, join(process.env.XDG_CACHE_HOME ?? join(HOME, '.cache'), 'three.ez', 'evals'), config.historyDir];
 
-function sandboxed(runRoot, workDir, env, command) {
-  const bw = ['--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--tmpfs', '/tmp'];
-
-  for (const path of MASKED) {
-    const target = realpathSync(path);
-
-    if (statSync(target).isDirectory()) bw.push('--tmpfs', target);
-    else bw.push('--ro-bind', '/dev/null', target);
-  }
-
+/** A session (the agent or the judge) sees only its run folder and the forge cache; an oracle check is our own code. */
+function sandboxed(runRoot, workDir, env, command, { session = true } = {}) {
   mkdirSync(forgeCache, { recursive: true });
-  bw.push('--bind', runRoot, runRoot, '--bind', forgeCache, forgeCache);
-  for (const name of ['XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'XDG_STATE_HOME', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GITHUB_TOKEN', 'GH_TOKEN']) bw.push('--unsetenv', name);
-  for (const [name, value] of Object.entries(env)) bw.push('--setenv', name, value);
-  bw.push('--setenv', 'THREE_EZ_FORGE_CACHE_DIR', forgeCache, '--chdir', workDir, '--die-with-parent', '--new-session', ...command);
 
-  return bw;
+  return sandboxArgs({ workDir, env: { ...env, THREE_EZ_FORGE_CACHE_DIR: forgeCache }, command, hidden: session ? HIDDEN : [], writable: [runRoot, forgeCache], home: HOME });
 }
 
 function parseEvents(stdout) {
@@ -190,9 +185,13 @@ async function runCase(theCase, skillDir, arm, index, sha) {
   }
 
   if (arm === 'plugin') {
+    // A copy inside the run folder: the session cannot reach the worktree it came from, nor the cases next to it.
+    const skillCopy = join(runRoot, 'skill');
+
+    cpSync(skillDir, skillCopy, { recursive: true, dereference: true, filter: (src) => basename(src) !== 'node_modules' });
     mkdirSync(join(workDir, '.claude', 'skills'), { recursive: true });
-    symlinkSync(skillDir, join(workDir, '.claude', 'skills', 'forge'));
-    env.CLAUDE_SKILL_DIR = skillDir;
+    symlinkSync(skillCopy, join(workDir, '.claude', 'skills', 'forge'));
+    env.CLAUDE_SKILL_DIR = skillCopy;
   }
 
   const timeout = (theCase.timeoutSeconds ?? settings.timeoutSeconds) * 1000;
@@ -211,7 +210,7 @@ async function runCase(theCase, skillDir, arm, index, sha) {
     const judge = judgeWith(runRoot);
     // Oracle checks run in the same sandbox, on what the session left; $FORGE is the CLI under test.
     const exec = async (script, { timeoutSeconds }) => {
-      const c = spawnSync('bwrap', sandboxed(runRoot, workDir, { ...env, FORGE: join(skillDir, 'scripts', 'forge') }, ['sh', '-c', script]), { encoding: 'utf8', timeout: timeoutSeconds * 1000 });
+      const c = spawnSync('bwrap', sandboxed(runRoot, workDir, { ...env, FORGE: join(skillDir, 'scripts', 'forge') }, ['sh', '-c', script], { session: false }), { encoding: 'utf8', timeout: timeoutSeconds * 1000 });
 
       return { status: c.error?.code === 'ETIMEDOUT' ? 'timeout' : c.status, output: `${c.stdout ?? ''}${c.stderr ?? ''}` };
     };
