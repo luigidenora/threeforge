@@ -56,7 +56,7 @@ function num(...values) {
 
 /** Score of one run: the runner's own score, else the weighted share of graders passed; 0 when a gate grader failed. */
 function runScore(run, gates = []) {
-  const graders = (run.graders ?? []).filter((g) => g.counted !== false && g.display_only !== true && g.displayOnly !== true);
+  const graders = (run.graders ?? []).filter((g) => g.counted !== false && g.scored !== false && g.display_only !== true && g.displayOnly !== true);
 
   if (graders.some((g) => gates.includes(String(g.name ?? '').replace(/\.md$/, '')) && g.passed !== true)) return 0;
   if (graders.length > 0) {
@@ -85,11 +85,11 @@ function normalizeRun(run, gates = []) {
 }
 
 /**
- * Reads `claude plugin eval --json` output (aggregate-result.json) tolerantly: cases[] with runs[] (plugin arm) and
- * runs_without[] (no-plugin arm). `hashes` maps case name → caseHash.
+ * Reads `claude plugin eval --json` output (aggregate-result.json) tolerantly: cases[] with arms.with[] and
+ * arms.without[] (schemaVersion 1), or the older runs[] and runs_without[]. `hashes` maps case name → caseHash.
  */
 export function fromClaudeEval(aggregate, { hashes = {}, gates = {}, meta = {} } = {}) {
-  const record = { format: FORMAT, runner: 'claude-plugin-eval', ...meta, cli: meta.cli ?? aggregate.claude_version ?? null, startedAt: meta.startedAt ?? aggregate.started_at ?? null, costUsd: num(aggregate.cost_usd, aggregate.costUsd) ?? 0, sessions: 1, partial: aggregate.partial === true ? aggregate.partial_reason ?? 'partial' : null, cases: {} };
+  const record = { format: FORMAT, runner: 'claude-plugin-eval', ...meta, cli: meta.cli ?? aggregate.claudeVersion ?? aggregate.claude_version ?? null, startedAt: meta.startedAt ?? aggregate.startedAt ?? aggregate.started_at ?? null, costUsd: num(aggregate.cost_usd, aggregate.costUsd) ?? 0, sessions: 1, partial: aggregate.partial === true ? aggregate.partialReason ?? aggregate.partial_reason ?? 'partial' : null, cases: {} };
   let baseline = null;
 
   for (const report of aggregate.cases ?? []) {
@@ -97,13 +97,14 @@ export function fromClaudeEval(aggregate, { hashes = {}, gates = {}, meta = {} }
 
     if (typeof name !== 'string') continue;
 
-    const runs = (report.runs ?? []).map((run) => normalizeRun(run, gates[name]));
+    const withPlugin = report.arms?.with ?? report.runs ?? [];
+    const without = report.arms?.without ?? report.runs_without ?? [];
 
-    record.cases[name] = { hash: hashes[name] ?? null, runs };
+    record.cases[name] = { hash: hashes[name] ?? null, runs: withPlugin.map((run) => normalizeRun(run, gates[name])) };
 
-    if (Array.isArray(report.runs_without) && report.runs_without.length > 0) {
+    if (Array.isArray(without) && without.length > 0) {
       baseline ??= {};
-      baseline[name] = { hash: hashes[name] ?? null, runs: report.runs_without.map((run) => normalizeRun(run, gates[name])) };
+      baseline[name] = { hash: hashes[name] ?? null, runs: without.map((run) => normalizeRun(run, gates[name])) };
     }
   }
 

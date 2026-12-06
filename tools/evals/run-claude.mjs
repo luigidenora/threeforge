@@ -9,12 +9,14 @@
 // --guarded is how the nightly timer calls it: it runs only inside the night window, with no interactive Claude or
 // opencode session open and under the weekly cap; it stops at the first usage-limit error. See tools/evals/README.md.
 // By hand, an explicit --max-cost-usd is the operator's budget: the weekly cap does not apply (the spend is still
-// logged, so the nightly job sees it). --eval-dir evals-decisions runs only cases whose fixture is an empty project:
-// claude plugin eval does not lay out fixture/work or fixture/home.
+// logged, so the nightly job sees it). Cases run from copies claude plugin eval accepts (lib/claude-case.mjs): graders
+// it cannot read are dropped, cases with a project fixture skipped, both logged. --eval-dir evals-decisions needs
+// --case <name>.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readCase } from './lib/cases.mjs';
+import { toClaudeSuite } from './lib/claude-case.mjs';
 import { loadConfig } from './lib/config.mjs';
 import { inWindow, isQuotaError, runningSessions } from './lib/guards.mjs';
 import { listSeries, logSpend, readRecord, saveRecord, seriesDir, weeklySpend } from './lib/history.mjs';
@@ -88,7 +90,7 @@ const evalDir = args['eval-dir'] === 'evals-decisions' ? 'evals-decisions' : 'ev
 const concurrency = typeof args.concurrency === 'string' ? Math.min(8, Math.max(1, Math.trunc(Number(args.concurrency)) || 1)) : 1;
 
 if (evalDir === 'evals-decisions' && typeof args.case !== 'string') {
-  log('--eval-dir evals-decisions needs --case: claude plugin eval does not lay out fixtures, so only cases with an empty project fit');
+  log('--eval-dir evals-decisions needs --case <name>: claude plugin eval does not lay out fixtures, so only cases with an empty project fit');
   process.exit(1);
 }
 
@@ -142,6 +144,15 @@ for (const { sha, dir, date } of arms) {
   ];
 
   mkdirSync(out, { recursive: true });
+
+  // Copies claude plugin eval accepts, next to the arm's plugin (its --eval-dir is a folder name under the plugin).
+  const source = listCases(join(pluginDir, evalDir));
+  const suite = toClaudeSuite(evalDir === 'evals-decisions' ? Object.fromEntries(Object.entries(source).filter(([name]) => name === args.case)) : source, join(pluginDir, 'evals-claude'));
+
+  for (const [name, why] of Object.entries(suite.skipped)) log(`${name}: skipped, ${why}`);
+  for (const [name, dropped] of Object.entries(suite.dropped)) log(`${name}: not graded here: ${dropped.join(', ')} (a target claude plugin eval cannot read)`);
+  evalArgs[evalArgs.indexOf('--eval-dir') + 1] = 'evals-claude';
+
   log(`claude ${evalArgs.slice(0, 3).join(' ')} … (${sha.slice(0, 10)})`);
 
   // No update notice in the sessions: a run on an older commit would see one the reference run did not.

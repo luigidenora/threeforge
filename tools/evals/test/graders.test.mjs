@@ -61,6 +61,7 @@ test('night window, interactive sessions and quota errors', () => {
   assert.deepEqual(interactiveSessions(ps).map((s) => s.pid), [101, 103]);
   assert.equal(isQuotaError('Claude usage limit reached, resets at 5am'), true);
   assert.equal(isQuotaError('assertion failed'), false);
+  assert.equal(isQuotaError("exit 1: You've hit your 5-hour limit · resets 3:20pm (Europe/Rome)"), true, 'the subscription window, as claude plugin eval reports it');
 });
 
 test('a failed gate grader makes the run 0, whatever else passed', async () => {

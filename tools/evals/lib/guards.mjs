@@ -48,5 +48,5 @@ export function runningSessions() {
 
 /** A run error that means "out of quota": stop, never retry in a loop. */
 export function isQuotaError(text) {
-  return /usage limit|rate.?limit|\b429\b|quota|overloaded|credit balance|limit reached|auth(entication)? failed/i.test(String(text ?? ''));
+  return /usage limit|hit your [\w-]* ?limit|rate.?limit|\b429\b|quota|overloaded|credit balance|limit reached|auth(entication)? failed/i.test(String(text ?? ''));
 }

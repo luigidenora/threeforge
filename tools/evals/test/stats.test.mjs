@@ -117,3 +117,29 @@ test('claude plugin eval output is read tolerantly, with the no-plugin arm as ba
   assert.equal(r.baseline['review-floor'].runs[0].score, 0.25);
   assert.equal(lift(r).delta, 0.25);
 });
+
+test('claude plugin eval schemaVersion 1: arms.with and arms.without, camelCase, unscored graders left out', () => {
+  // Shape of a real aggregate-result.json from claude 2.1.335 (trimmed).
+  const aggregate = {
+    schemaVersion: 1, claudeVersion: '2.1.335', startedAt: '2026-12-06T13:19:59.690Z', costUsd: 1.61, partial: false,
+    cases: [{
+      name: 'bake-when',
+      arms: {
+        with: [
+          { score: 0.67, error: null, costUsd: 0.08, skippedPaidGraders: false, graders: [{ name: 'a', passed: false, weight: 1, scored: true }, { name: 'b', passed: true, weight: 1, scored: true }, { name: 'skill-fired', passed: true, weight: 1, withOnly: true, scored: false }] },
+          { score: 0, error: "exit 1: You've hit your 5-hour limit · resets 3:20pm (Europe/Rome)", costUsd: 0, graders: [] }
+        ],
+        without: [{ score: 0.33, error: null, costUsd: 0.05, graders: [{ name: 'a', passed: false, weight: 1, scored: true }, { name: 'b', passed: false, weight: 2, scored: true }] }]
+      }
+    }]
+  };
+  const r = fromClaudeEval(aggregate, { hashes: { 'bake-when': 'h' } });
+
+  assert.equal(r.cli, '2.1.335');
+  assert.equal(r.startedAt, '2026-12-06T13:19:59.690Z');
+  assert.equal(r.cases['bake-when'].runs.length, 2);
+  assert.equal(r.cases['bake-when'].runs[0].score, 0.5, 'an unscored indicator grader does not count');
+  assert.equal(r.cases['bake-when'].runs[1].valid, false);
+  assert.match(r.cases['bake-when'].runs[1].error, /5-hour limit/);
+  assert.equal(r.baseline['bake-when'].runs[0].score, 0);
+});
