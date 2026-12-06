@@ -37,7 +37,7 @@ Reference bands, from the last valid series of each runner (update after each re
 | Series | Overall | Decision cases | Tokens per run | Commit |
 | --- | --- | --- | --- | --- |
 | opencode · deepseek-v4.1-flash-free | — | — | — | first valid series pending |
-| claude · sonnet | — | — | — | first valid series pending |
+| claude · sonnet 5.5 (CLI 2.1.335) | 84.2% (±8.2 pt) | 100% (1 case, 3 runs) | not stored ($0.06-0.10 per run) | `85c93b8` |
 
 ## 3. End-to-end demo (release only)
 
