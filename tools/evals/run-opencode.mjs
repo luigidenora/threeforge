@@ -20,7 +20,7 @@ import { listSeries, readRecord, saveRecord, seriesDir } from './lib/history.mjs
 import { caseHash, FORMAT, listCases } from './lib/normalize.mjs';
 import { comparisonMarkdown } from './lib/report.mjs';
 import { hasUsableBaseline, usable, validity } from './lib/stats.mjs';
-import { sandboxArgs } from './lib/sandbox.mjs';
+import { hiddenFor, sandboxArgs } from './lib/sandbox.mjs';
 import { pluginVersion, resolveArm } from './lib/worktree.mjs';
 
 function parseArgs(argv) {
@@ -62,13 +62,14 @@ const key = { runner: 'opencode', plugin, cli: opencodeVersion.replace(/^opencod
 const cacheRoot = join(process.env.XDG_CACHE_HOME ?? join(HOME, '.cache'), 'three.ez', 'evals', 'opencode');
 const forgeCache = join(process.env.XDG_CACHE_HOME ?? join(HOME, '.cache'), 'three.ez', 'forge');
 // What a session must not read: the checkout and every worktree of this repo (the eval worktrees hold the graders
-// and the good/bad examples), the other runs and the eval history. Your agent setup and keys are masked as well.
+// and the good/bad examples), the other runs, the eval history and your other projects. Your agent setup and keys are
+// masked as well.
 const repoRoot = join(import.meta.dirname, '..', '..');
 const worktrees = (spawnSync('git', ['-C', repoRoot, 'worktree', 'list', '--porcelain'], { encoding: 'utf8' }).stdout ?? '')
   .split('\n')
   .filter((line) => line.startsWith('worktree '))
   .map((line) => line.slice('worktree '.length));
-const HIDDEN = [repoRoot, ...worktrees, join(process.env.XDG_CACHE_HOME ?? join(HOME, '.cache'), 'three.ez', 'evals'), config.historyDir];
+const HIDDEN = hiddenFor({ repoRoot, worktrees, evalCache: join(process.env.XDG_CACHE_HOME ?? join(HOME, '.cache'), 'three.ez', 'evals'), history: config.historyDir, home: HOME });
 
 /** A session (the agent or the judge) sees only its run folder and the forge cache; an oracle check is our own code. */
 function sandboxed(runRoot, workDir, env, command, { session = true } = {}) {

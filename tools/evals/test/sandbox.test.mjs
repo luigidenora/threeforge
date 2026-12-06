@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } fro
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { sandboxArgs } from '../lib/sandbox.mjs';
+import { hiddenFor, sandboxArgs } from '../lib/sandbox.mjs';
 
 const root = realpathSync(mkdtempSync(join(process.env.THREE_EZ_FORGE_TEST_TMP ?? tmpdir(), 'evals-sandbox-')));
 const evals = join(root, 'evals');
@@ -35,4 +35,12 @@ test('inside the sandbox the graders and keys cannot be read, the run folder can
   assert.doesNotMatch(r.stdout, /the answer key|a key/);
   assert.match(r.stdout, /No such file/);
   assert.equal(readFileSync(join(run, 'out.txt'), 'utf8'), 'done\n');
+});
+
+test('your other projects are hidden when the checkout lives in your home, never your whole home', () => {
+  const base = { worktrees: [], evalCache: '/e', history: '/h' };
+
+  assert.ok(hiddenFor({ ...base, repoRoot: '/home/u/Projects/ai-plugins', home: '/home/u' }).includes('/home/u/Projects'));
+  assert.ok(!hiddenFor({ ...base, repoRoot: '/home/u/ai-plugins', home: '/home/u' }).includes('/home/u'), 'a checkout right in home does not hide home');
+  assert.deepEqual(hiddenFor({ ...base, repoRoot: '/srv/ai-plugins', home: '/home/u' }), ['/srv/ai-plugins', '/e', '/h']);
 });
