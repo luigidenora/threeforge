@@ -14,7 +14,7 @@ import { homedir } from 'node:os';
 import { basename, join, relative } from 'node:path';
 import { readCase } from './lib/cases.mjs';
 import { loadConfig } from './lib/config.mjs';
-import { grade, scoreOf, TOOL_ALIASES } from './lib/graders.mjs';
+import { decidedBeforeTimeout, grade, scoreOf, TOOL_ALIASES } from './lib/graders.mjs';
 import { inWindow, isQuotaError } from './lib/guards.mjs';
 import { listSeries, readRecord, saveRecord, seriesDir } from './lib/history.mjs';
 import { caseHash, FORMAT, listCases } from './lib/normalize.mjs';
@@ -201,7 +201,7 @@ async function runCase(theCase, skillDir, arm, index, sha) {
   const events = parseEvents(r.stdout ?? '');
   const files = createdFiles(workDir);
   const timedOut = r.error?.code === 'ETIMEDOUT';
-  const failure = timedOut ? 'timeout' : r.status !== 0 ? `opencode exited ${r.status}: ${((r.stderr ?? '').trim() || events.error || (r.stdout ?? '')).slice(-300)}` : events.error;
+  let failure = timedOut ? 'timeout' : r.status !== 0 ? `opencode exited ${r.status}: ${((r.stderr ?? '').trim() || events.error || (r.stdout ?? '')).slice(-300)}` : events.error;
   const run = { lastMessage: events.lastMessage, trace: events.trace, files, tools: events.tools };
   const graders = [];
 
@@ -217,11 +217,19 @@ async function runCase(theCase, skillDir, arm, index, sha) {
     };
 
     for (const g of theCase.graders) graders.push(await grade(g, run, { judge, exec }));
+  } else if (timedOut) {
+    // Cut off after the wrong move (it scaffolded instead of asking, say): a valid 0, not an error.
+    const decided = await decidedBeforeTimeout(theCase, run);
+
+    if (decided !== null) {
+      graders.push(...decided);
+      failure = null;
+    }
   }
 
   const score = scoreOf(graders);
 
-  return { score, valid: (failure === null || failure === undefined) && score !== null, error: failure ?? null, seconds: Math.round((Date.now() - started) / 1000), usage: events.usage, graders: graders.map(({ name, passed, score: part, counted: c }) => ({ name, passed, ...(typeof part === 'number' ? { score: part } : {}), counted: c !== false })) };
+  return { score, valid: (failure === null || failure === undefined) && score !== null, error: failure ?? null, ...(timedOut ? { timedOut: true } : {}), seconds: Math.round((Date.now() - started) / 1000), usage: events.usage, graders: graders.map(({ name, passed, score: part, counted: c }) => ({ name, passed, ...(typeof part === 'number' ? { score: part } : {}), counted: c !== false })) };
 }
 
 const candidateArm = resolveArm(typeof args.candidate === 'string' ? args.candidate : 'HEAD');

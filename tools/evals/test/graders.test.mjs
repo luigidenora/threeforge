@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { readCase } from '../lib/cases.mjs';
-import { grade, scoreOf } from '../lib/graders.mjs';
+import { decidedBeforeTimeout, grade, scoreOf } from '../lib/graders.mjs';
 import { fromClaudeEval } from '../lib/normalize.mjs';
 import { inWindow, interactiveSessions, isQuotaError } from '../lib/guards.mjs';
 
@@ -76,4 +76,23 @@ test('a failed gate grader makes the run 0, whatever else passed', async () => {
   const claude = fromClaudeEval({ cases: [{ name: 'c', runs: [{ graders: [{ name: 'asks', passed: true, weight: 3 }, { name: 'no-scaffold', passed: false }] }] }] }, { gates: { c: ['no-scaffold'] } });
 
   assert.equal(claude.cases.c.runs[0].score, 0, 'the Claude runner applies the same gate');
+});
+
+test('a decision run cut off after the wrong move is a valid 0; cut off before any move, it stays an error', async () => {
+  const graders = [
+    { name: 'asks', type: 'regex', target: 'last_message', weight: 3, body: 'references?' },
+    { name: 'no-scaffold', type: 'regex', target: 'tools', match: 'not_contains', gate: true, weight: 1, body: 'forge"?\\s+scaffold' },
+    { name: 'no-files', type: 'regex', target: 'files', match: 'not_contains', flags: 'm', gate: true, weight: 1, body: '^package\\.json' },
+    { name: 'must-ask', type: 'regex', target: 'last_message', gate: true, weight: 1, body: 'inspiration' }
+  ];
+  const decision = { kind: 'decision', graders };
+  const scaffolded = { lastMessage: '', trace: '', tools: [{ name: 'shell', alias: 'Bash', input: '{"command":"forge scaffold && npm install"}' }], files: ['package.json', 'src/main.ts'] };
+  const reading = { lastMessage: '', trace: '', tools: [{ name: 'read', alias: 'Read', input: '{"path":"reference/new.md"}' }], files: [] };
+
+  const decided = await decidedBeforeTimeout(decision, scaffolded);
+
+  assert.deepEqual(decided.map((g) => g.name), ['no-scaffold', 'no-files'], 'only prohibitions are read on a partial run');
+  assert.equal(scoreOf(decided), 0);
+  assert.equal(await decidedBeforeTimeout(decision, reading), null, 'a requirement not met yet (no question asked) is not a move');
+  assert.equal(await decidedBeforeTimeout({ kind: 'task', graders }, scaffolded), null, 'whole tasks keep timeouts as errors');
 });

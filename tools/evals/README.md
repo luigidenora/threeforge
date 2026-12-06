@@ -31,6 +31,8 @@ Nothing reports how much of a Claude subscription is left, so the Claude runner 
 - **night window** (`window`, default 02:00–07:00): the 5-hour usage windows that would otherwise reset unused;
 - **no interactive session**: if a Claude Code or opencode session is open in a terminal, it skips;
 - **budgets**: `nightlyMaxCostUsd` per night and `weeklyMaxCostUsd` over 7 days, counted from the local ledger (API-equivalent dollars as reported by `claude plugin eval`, a proxy for quota);
+  a hand run with an explicit `--max-cost-usd` is the operator's budget and skips the weekly cap (its spend still counts
+  for the nightly job). `--concurrency n` (1-8) runs that many sessions at once; they share one rate limit;
 - **stop at the first usage-limit error**, no retry loop;
 - **nothing new, nothing run**: a pair already compared within `targetMde` is not rerun.
 
@@ -55,7 +57,7 @@ History, raw results and reports live in `~/.local/share/three.ez/evals/` (never
 The rules are in [AGENTS.md](../../AGENTS.md#testing-never-judge-from-one-sampled-answer). In short:
 
 - **Three suites** per plugin. `evals/`: cases both runners run (`claude plugin eval` reads only this folder and only `graders/`). `evals-decisions/`: decision cases, this runner only. `evals-release/`: long end-to-end demos for the release gate (`--release`, or `--case <name>`).
-- **Decision cases** (`kind: decision`): `fixture/work/` is the frozen project the run starts in, `fixture/home/` the user's config (a stored level, say). The prompt asks for one move; the graders read that move (`target: first_action` or `target: tools`). They are short, so they run many times (`runs: 8`) and their score reads as a probability. Prefer many small decision cases to a few long tasks: the variance between cases dominates.
+- **Decision cases** (`kind: decision`): `fixture/work/` is the frozen project the run starts in, `fixture/home/` the user's config (a stored level, say). The prompt asks for one move; the graders read that move (`target: first_action` or `target: tools`). They are short, so they run many times (`runs: 8`) and their score reads as a probability. A run cut off by the timeout after a prohibition gate already failed (it scaffolded instead of asking) is a valid 0, not an error. `run-claude.mjs --eval-dir evals-decisions --case <name>` runs one under Claude Code, only if its fixture is an empty project (claude plugin eval does not lay out `fixture/`). Prefer many small decision cases to a few long tasks: the variance between cases dominates.
 - **Oracles over transcript regexes.** `checks/*.md` with `type: command` runs a shell script in the run's work directory after the session, in the same sandbox; `$FORGE` is the CLI of the skill under test; exit 0 passes. Check the outcome (`forge bake --check`, `npm run check`, a file with the right content), not that a word appeared.
 - **Partial credit.** `type: milestones` lists one regex per line, expected in order; the score is the share of the longest in-order prefix found.
 - **Test the graders.** `examples/good.json` and `examples/bad.json` (`commands`, `tools`, `files`, `message`) are synthetic runs: `npm run test:evals` requires the counted graders to pass the good one and score the bad one under 0.5. Required for decision cases; add them to any case you touch. `examples/` is not part of the case hash.

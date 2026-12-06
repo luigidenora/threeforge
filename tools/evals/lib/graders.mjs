@@ -118,6 +118,23 @@ export async function grade(grader, run, { judge = null, exec = null } = {}) {
   }
 }
 
+/**
+ * A decision run cut off by the timeout already made its move when a prohibition gate (a `not_contains` regex, a
+ * `file_exists: false`) fails on what it left: that is final, unlike a requirement not met yet. Such a run is a valid
+ * 0, not an error: dropping it would hide the wrong move from the score. Returns those graders, or null when the
+ * timeout stays an error.
+ */
+export async function decidedBeforeTimeout(theCase, run) {
+  if (theCase.kind !== 'decision') return null;
+
+  const prohibitions = theCase.graders.filter((g) => g.gate === true && ((g.type === 'regex' && g.match === 'not_contains') || (g.type === 'file_exists' && g.exists === false)));
+  const graded = [];
+
+  for (const g of prohibitions) graded.push(await grade(g, run, {}));
+
+  return graded.some((g) => g.counted !== false && !g.passed) ? graded : null;
+}
+
 /** opencode tool names → Claude Code's, so a case's tool_used graders read the same under both runners. */
 export const TOOL_ALIASES = { shell: 'Bash', bash: 'Bash', read: 'Read', write: 'Write', edit: 'Edit', glob: 'Glob', grep: 'Grep', skill: 'Skill', webfetch: 'WebFetch', task: 'Task' };
 

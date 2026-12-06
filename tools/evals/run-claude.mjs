@@ -3,10 +3,14 @@
 // and a reference commit, same CLI and same pinned models, results merged into the local history and compared.
 //
 //   node tools/evals/run-claude.mjs [--candidate <rev>] [--reference <rev>] [--runs n] [--max-cost-usd x]
-//                                   [--case <glob>] [--ablation auto|none|with-without] [--guarded] [--dry-run]
+//                                   [--case <glob>] [--eval-dir evals|evals-decisions] [--concurrency n]
+//                                   [--ablation auto|none|with-without] [--guarded] [--dry-run]
 //
 // --guarded is how the nightly timer calls it: it runs only inside the night window, with no interactive Claude or
 // opencode session open and under the weekly cap; it stops at the first usage-limit error. See tools/evals/README.md.
+// By hand, an explicit --max-cost-usd is the operator's budget: the weekly cap does not apply (the spend is still
+// logged, so the nightly job sees it). --eval-dir evals-decisions runs only cases whose fixture is an empty project:
+// claude plugin eval does not lay out fixture/work or fixture/home.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -78,7 +82,15 @@ const lastOther = [...usable(series, gate)].reverse().find((r) => r.commit !== c
 const referenceArm = typeof args.reference === 'string' ? resolveArm(args.reference) : lastOther === undefined || lastOther.commit.endsWith('-dirty') ? null : resolveArm(lastOther.commit);
 const reference = referenceArm?.sha ?? null;
 const weeklyLeft = settings.weeklyMaxCostUsd - weeklySpend(config.historyDir, key.runner);
-let budget = Math.min(typeof args['max-cost-usd'] === 'string' ? Number(args['max-cost-usd']) : settings.nightlyMaxCostUsd, weeklyLeft);
+const operatorBudget = args.guarded !== true && typeof args['max-cost-usd'] === 'string' ? Number(args['max-cost-usd']) : null;
+let budget = operatorBudget ?? Math.min(typeof args['max-cost-usd'] === 'string' ? Number(args['max-cost-usd']) : settings.nightlyMaxCostUsd, weeklyLeft);
+const evalDir = args['eval-dir'] === 'evals-decisions' ? 'evals-decisions' : 'evals';
+const concurrency = typeof args.concurrency === 'string' ? Math.min(8, Math.max(1, Math.trunc(Number(args.concurrency)) || 1)) : 1;
+
+if (evalDir === 'evals-decisions' && typeof args.case !== 'string') {
+  log('--eval-dir evals-decisions needs --case: claude plugin eval does not lay out fixtures, so only cases with an empty project fit');
+  process.exit(1);
+}
 
 if (args.guarded === true) {
   const existing = readRecord(config.historyDir, { ...key, commit: candidate });
@@ -91,7 +103,7 @@ if (args.guarded === true) {
   }
 }
 
-if (budget <= 0.05) {
+if (budget <= 0.05 && operatorBudget === null) {
   log(`skipped: weekly cap reached ($${settings.weeklyMaxCostUsd})`);
   process.exit(0);
 }
@@ -100,7 +112,7 @@ const hasBaseline = hasUsableBaseline(series, gate);
 const ablation = args.ablation === 'none' || args.ablation === 'with-without' ? args.ablation : hasBaseline ? 'none' : 'with-without';
 const arms = [candidateArm, ...(referenceArm !== null && reference !== candidate ? [referenceArm] : [])];
 
-log(`CLI ${cli}, model ${settings.model}, judge ${settings.judgeModel}; candidate ${candidate.slice(0, 10)}${reference === null ? ' (first run of this series: no reference)' : `, reference ${reference.slice(0, 10)}`}; budget $${budget.toFixed(2)}; ablation ${ablation} on the candidate`);
+log(`CLI ${cli}, model ${settings.model}, judge ${settings.judgeModel}; candidate ${candidate.slice(0, 10)}${reference === null ? ' (first run of this series: no reference)' : `, reference ${reference.slice(0, 10)}`}; budget $${budget.toFixed(2)}${operatorBudget === null ? '' : ' (operator, no weekly cap)'}; ${evalDir}, concurrency ${concurrency}; ablation ${ablation} on the candidate`);
 
 if (args['dry-run'] === true) process.exit(0);
 
@@ -121,7 +133,8 @@ for (const { sha, dir, date } of arms) {
     '--ablation', sha === candidate ? ablation : 'none',
     '--max-cost-usd', budget.toFixed(2),
     '--threshold', '0',
-    '--concurrency', '1',
+    '--eval-dir', evalDir,
+    '--concurrency', String(concurrency),
     '--no-publish',
     '--trust-plugin',
     ...(typeof args.case === 'string' ? ['--case', args.case] : []),
@@ -142,7 +155,7 @@ for (const { sha, dir, date } of arms) {
   }
 
   const aggregate = JSON.parse(readFileSync(join(out, 'result.json'), 'utf8'));
-  const cases = listCases(join(pluginDir, 'evals'));
+  const cases = listCases(join(pluginDir, evalDir));
   const hashes = Object.fromEntries(Object.entries(cases).map(([name, caseDir]) => [name, caseHash(caseDir)]));
   // Gate graders (a wrong move scores 0) are ours: claude plugin eval reports them as plain graders.
   const gates = Object.fromEntries(Object.entries(cases).map(([name, caseDir]) => [name, readCase(caseDir).graders.filter((g) => g.gate === true).map((g) => g.name)]));
